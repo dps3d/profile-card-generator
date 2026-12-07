@@ -47,6 +47,10 @@ class IndexViewTests(SimpleTestCase):
         response = self.client.get(reverse("cardgen:index"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Profile Card Generator")
+        self.assertContains(response, "cardgen/css/styles.css")
+        self.assertContains(response, "cardgen/js/editor.js")
+        self.assertContains(response, "csrf-token")
+        self.assertIn("csrftoken", response.cookies)
 
 
 class AsciiConverterTests(SimpleTestCase):

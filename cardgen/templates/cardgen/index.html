@@ -4,25 +4,354 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>Profile Card Generator</title>
     <link rel="stylesheet" href="{% static 'cardgen/css/styles.css' %}">
+    <script src="{% static 'cardgen/js/editor.js' %}" defer></script>
 </head>
-<body>
+<body
+    data-defaults-url="{% url 'cardgen:api_card_defaults' %}"
+    data-presets-url="{% url 'cardgen:api_ascii_presets' %}"
+    data-ascii-url="{% url 'cardgen:api_ascii' %}"
+    data-svg-url="{% url 'cardgen:api_render_svg' %}"
+    data-png-url="{% url 'cardgen:api_render_png' %}"
+>
     <header class="topbar">
-        <h1>Profile Card Generator</h1>
-        <span class="topbar-meta">localhost · stateless</span>
+        <div class="topbar-left">
+            <h1>Profile Card Generator</h1>
+            <span class="topbar-meta">localhost · stateless</span>
+        </div>
+        <div class="topbar-actions">
+            <input type="file" id="importJsonInput" accept="application/json,.json" hidden>
+            <button type="button" id="importJsonBtn" class="btn">Import JSON</button>
+            <button type="button" id="exportJsonBtn" class="btn">Export JSON</button>
+            <button type="button" id="resetBtn" class="btn">Reset</button>
+            <span class="topbar-sep" aria-hidden="true"></span>
+            <label class="scale-control" title="PNG export resolution scale">
+                <span>PNG</span>
+                <select id="pngScaleSelect" aria-label="PNG Scale">
+                    <option value="1">1x</option>
+                    <option value="2" selected>2x</option>
+                    <option value="3">3x</option>
+                </select>
+            </label>
+            <button type="button" id="downloadSvgBtn" class="btn btn-primary">Download SVG</button>
+            <button type="button" id="downloadPngBtn" class="btn btn-primary">Download PNG</button>
+        </div>
     </header>
+
     <main class="workspace">
-        <aside class="sidebar">
-            <span class="sidebar-label">Modules</span>
-            <ul class="module-list">
-                <li>01 / Image → ASCII</li>
-                <li>02 / Layout &amp; Export</li>
-                <li>03 / Customization</li>
-            </ul>
+        <aside class="sidebar" aria-label="Card customization controls">
+            <nav class="tabs" role="tablist" aria-label="Editor sections">
+                <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="ascii">ASCII</button>
+                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="content">Content</button>
+                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="colors">Colors</button>
+                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="layout">Layout</button>
+            </nav>
+
+            <div class="sidebar-body">
+                <!-- TAB 1: ASCII -->
+                <section class="tab-panel is-active" data-panel="ascii">
+                    <div class="section-block">
+                        <label class="check-row">
+                            <input type="checkbox" id="showAsciiInput" checked>
+                            <span>Show ASCII art</span>
+                        </label>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Image to ASCII</div>
+                        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload image for ASCII conversion">
+                            <input type="file" id="imageFileInput" accept="image/*" hidden>
+                            <p class="dropzone-main">Drop image here or <u>browse</u></p>
+                            <p id="fileMeta" class="dropzone-sub">Processed in memory only (max 10 MB)</p>
+                        </div>
+                        <div id="fileActionsRow" class="inline-actions" hidden>
+                            <button type="button" id="reconvertBtn" class="btn btn-sm">Re-convert</button>
+                            <button type="button" id="clearImageBtn" class="btn btn-sm">Clear image</button>
+                        </div>
+                        <p id="asciiStatus" class="hint-text" aria-live="polite"></p>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title-row">
+                            <span class="section-title">Background Removal</span>
+                            <span id="bgMethodBadge" class="mono-tag">smart</span>
+                        </div>
+                        <label class="check-row">
+                            <input type="checkbox" id="removeBgInput">
+                            <span>Remove background</span>
+                        </label>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="bgToleranceInput">BG tolerance</label>
+                                <span id="bgToleranceVal" class="mono-val">38</span>
+                            </div>
+                            <input type="range" id="bgToleranceInput" min="5" max="120" step="1" value="38">
+                        </div>
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="bgCutoffModeInput">Cutoff mode</label>
+                                <select id="bgCutoffModeInput">
+                                    <option value="dark">Dark</option>
+                                    <option value="light">Light</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <div class="field-label">
+                                    <label for="bgThresholdInput">BG threshold</label>
+                                    <span id="bgThresholdVal" class="mono-val">0</span>
+                                </div>
+                                <input type="range" id="bgThresholdInput" min="0" max="255" step="1" value="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Conversion Tuning</div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="asciiWidthInput">Width (chars)</label>
+                                <span id="asciiWidthVal" class="mono-val">44</span>
+                            </div>
+                            <input type="range" id="asciiWidthInput" min="16" max="90" step="1" value="44">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="aspectRatioInput">Aspect ratio</label>
+                                <span id="aspectRatioVal" class="mono-val">0.50</span>
+                            </div>
+                            <input type="range" id="aspectRatioInput" min="0.30" max="0.85" step="0.01" value="0.50">
+                        </div>
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="charsetPresetSelect">Charset preset</label>
+                                <select id="charsetPresetSelect"></select>
+                            </div>
+                            <div class="field">
+                                <label for="customCharsetInput">Custom charset</label>
+                                <input type="text" id="customCharsetInput" placeholder="e.g. @%#*+=-:. ">
+                            </div>
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="brightnessInput">Brightness</label>
+                                <span id="brightnessVal" class="mono-val">1.00</span>
+                            </div>
+                            <input type="range" id="brightnessInput" min="0.20" max="2.50" step="0.05" value="1.00">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="contrastInput">Contrast</label>
+                                <span id="contrastVal" class="mono-val">1.00</span>
+                            </div>
+                            <input type="range" id="contrastInput" min="0.20" max="3.00" step="0.05" value="1.00">
+                        </div>
+                        <div class="field-grid-2">
+                            <label class="check-row">
+                                <input type="checkbox" id="invertInput">
+                                <span>Invert</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" id="trimEmptyInput" checked>
+                                <span>Trim margins</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <label for="asciiArtInput" class="section-title">Manual ASCII Editor</label>
+                        <textarea id="asciiArtInput" class="ascii-textarea" rows="12" spellcheck="false"></textarea>
+                    </div>
+                </section>
+
+                <!-- TAB 2: CONTENT -->
+                <section class="tab-panel" data-panel="content">
+                    <div class="section-block">
+                        <div class="section-title">Header</div>
+                        <div class="field-grid-2">
+                            <label class="check-row">
+                                <input type="checkbox" id="showHeaderInput" checked>
+                                <span>Show header</span>
+                            </label>
+                            <label class="check-row">
+                                <input type="checkbox" id="headerSpacerInput" checked>
+                                <span>Spacer below</span>
+                            </label>
+                        </div>
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="headerUserInput">Username</label>
+                                <input type="text" id="headerUserInput" maxlength="60">
+                            </div>
+                            <div class="field">
+                                <label for="headerHostInput">Host</label>
+                                <input type="text" id="headerHostInput" maxlength="60">
+                            </div>
+                        </div>
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="headerAtInput">Separator</label>
+                                <input type="text" id="headerAtInput" maxlength="8">
+                            </div>
+                            <div class="field">
+                                <label for="headerRuleCharInput">Rule char</label>
+                                <input type="text" id="headerRuleCharInput" maxlength="1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title-row">
+                            <span class="section-title">Profile Rows</span>
+                            <div class="inline-actions">
+                                <button type="button" id="addItemRowBtn" class="btn btn-sm">+ Field</button>
+                                <button type="button" id="addSpacerRowBtn" class="btn btn-sm">+ Spacer</button>
+                                <button type="button" id="addTextRowBtn" class="btn btn-sm">+ Text</button>
+                            </div>
+                        </div>
+                        <div id="rowsList" class="rows-list"></div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Row Formatting</div>
+                        <div class="field-grid-3">
+                            <div class="field">
+                                <label for="keySuffixInput">Key suffix</label>
+                                <input type="text" id="keySuffixInput" maxlength="4">
+                            </div>
+                            <div class="field">
+                                <label for="dotCharInput">Dot char</label>
+                                <input type="text" id="dotCharInput" maxlength="1">
+                            </div>
+                            <div class="field">
+                                <label for="minDotsInput">Min dots</label>
+                                <input type="number" id="minDotsInput" min="1" max="16" step="1">
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 3: COLORS -->
+                <section class="tab-panel" data-panel="colors">
+                    <div class="section-block">
+                        <div class="section-title">Built-in Themes</div>
+                        <div id="themesGrid" class="themes-grid"></div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Element Colors</div>
+                        <div id="colorsList" class="colors-list"></div>
+                    </div>
+                </section>
+
+                <!-- TAB 4: LAYOUT -->
+                <section class="tab-panel" data-panel="layout">
+                    <div class="section-block">
+                        <div class="section-title">Typography</div>
+                        <div class="field">
+                            <label for="fontFamilySelect">Font family</label>
+                            <select id="fontFamilySelect"></select>
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="fontSizeInput">Font size (px)</label>
+                                <span id="fontSizeVal" class="mono-val">14</span>
+                            </div>
+                            <input type="range" id="fontSizeInput" min="10" max="24" step="1" value="14">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="lineHeightInput">Line height</label>
+                                <span id="lineHeightVal" class="mono-val">1.45</span>
+                            </div>
+                            <input type="range" id="lineHeightInput" min="1.10" max="2.00" step="0.05" value="1.45">
+                        </div>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Columns &amp; Divider</div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="rightWidthInput">Right column width</label>
+                                <span id="rightWidthVal" class="mono-val">48</span>
+                            </div>
+                            <input type="range" id="rightWidthInput" min="28" max="80" step="1" value="48">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="columnGapInput">Column gap</label>
+                                <span id="columnGapVal" class="mono-val">3</span>
+                            </div>
+                            <input type="range" id="columnGapInput" min="1" max="8" step="1" value="3">
+                        </div>
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="verticalAlignSelect">Vertical align</label>
+                                <select id="verticalAlignSelect">
+                                    <option value="center">Center</option>
+                                    <option value="top">Top</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="dividerCharInput">Divider char</label>
+                                <input type="text" id="dividerCharInput" maxlength="1">
+                            </div>
+                        </div>
+                        <label class="check-row">
+                            <input type="checkbox" id="showDividerInput" checked>
+                            <span>Show column divider</span>
+                        </label>
+                    </div>
+
+                    <div class="section-block">
+                        <div class="section-title">Box &amp; Spacing</div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="paddingXInput">Padding X (px)</label>
+                                <span id="paddingXVal" class="mono-val">28</span>
+                            </div>
+                            <input type="range" id="paddingXInput" min="8" max="64" step="2" value="28">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="paddingYInput">Padding Y (px)</label>
+                                <span id="paddingYVal" class="mono-val">24</span>
+                            </div>
+                            <input type="range" id="paddingYInput" min="8" max="64" step="2" value="24">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="borderRadiusInput">Border radius (px)</label>
+                                <span id="borderRadiusVal" class="mono-val">16</span>
+                            </div>
+                            <input type="range" id="borderRadiusInput" min="0" max="32" step="1" value="16">
+                        </div>
+                        <div class="field">
+                            <div class="field-label">
+                                <label for="borderWidthInput">Border width (px)</label>
+                                <span id="borderWidthVal" class="mono-val">0</span>
+                            </div>
+                            <input type="range" id="borderWidthInput" min="0" max="4" step="1" value="0">
+                        </div>
+                    </div>
+                </section>
+            </div>
         </aside>
-        <section class="canvas">
-            <p class="canvas-note">Ready. No data leaves this machine.</p>
+
+        <section class="canvas-pane" aria-label="Live preview">
+            <div class="canvas-scroll">
+                <div id="previewMount" class="preview-mount">
+                    <p class="canvas-note">Loading preview...</p>
+                </div>
+            </div>
+            <footer class="canvas-bar">
+                <div class="canvas-bar-left">
+                    <span id="previewDims" class="mono-val">—</span>
+                    <span id="previewStatus" class="hint-text">100% local · auto-saved in browser</span>
+                </div>
+                <button type="button" id="copySvgBtn" class="btn btn-sm">Copy SVG</button>
+            </footer>
         </section>
     </main>
 </body>

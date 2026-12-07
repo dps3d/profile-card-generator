@@ -4,6 +4,7 @@ import json
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from .services import (
@@ -56,6 +57,7 @@ def _parse_json_dict(request: HttpRequest) -> dict[str, object]:
     return payload
 
 
+@ensure_csrf_cookie
 def index(request: HttpRequest) -> HttpResponse:
     """Render the main Profile Card Generator page."""
     return render(request, "cardgen/index.html")
