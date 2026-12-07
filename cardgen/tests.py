@@ -258,6 +258,17 @@ class CardRendererTests(SimpleTestCase):
         self.assertIn("#112233", svg)
         self.assertIn("&lt;tag&gt;", svg)
         self.assertNotIn("javascript:alert(1)", svg)
+        for role in (
+            "bg",
+            "ascii",
+            "divider",
+            "header_user",
+            "key",
+            "colon",
+            "dots",
+            "value",
+        ):
+            self.assertIn(f'data-role="{role}"', svg)
 
     def test_render_png_valid_image_and_scale(self) -> None:
         cfg = CardConfig.from_dict(DEFAULT_CARD_CONFIG)

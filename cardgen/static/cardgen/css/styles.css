@@ -487,6 +487,18 @@ input[type="range"] {
     grid-template-columns: 1fr 30px 88px;
     align-items: center;
     gap: 8px;
+    padding: 3px 6px;
+    margin: 0 -6px;
+    border-radius: 4px;
+    transition: background-color 0.1s ease;
+}
+
+.color-row:hover {
+    background: var(--bg-input);
+}
+
+.color-row:hover label {
+    color: var(--text-primary);
 }
 
 .color-row label {
@@ -536,6 +548,53 @@ input[type="range"] {
     display: block;
     max-width: none;
     height: auto;
+}
+
+.preview-mount svg [data-role] {
+    transition: opacity 0.12s ease, fill-opacity 0.12s ease;
+}
+
+.preview-mount svg[data-highlight] :where([data-role]:not([data-role="bg"])) {
+    opacity: 0.16;
+    fill-opacity: 0.16;
+}
+
+.preview-mount svg[data-highlight="bg"] :where([data-role]:not([data-role="bg"])) {
+    opacity: 0.25;
+    fill-opacity: 0.25;
+}
+
+.preview-mount svg[data-highlight="bg"] [data-role="bg"] {
+    stroke: #e4e5e7;
+    stroke-width: 2px;
+    stroke-dasharray: 6 4;
+}
+
+.preview-mount svg[data-highlight="border"] :where([data-role]:not([data-role="bg"])) {
+    opacity: 1;
+    fill-opacity: 1;
+}
+
+.preview-mount svg[data-highlight="border"] [data-role="bg"] {
+    stroke: #e4e5e7;
+    stroke-width: 3px;
+    stroke-dasharray: 6 4;
+}
+
+.preview-mount svg[data-highlight="ascii"] [data-role="ascii"],
+.preview-mount svg[data-highlight="divider"] [data-role="divider"],
+.preview-mount svg[data-highlight="header_user"] [data-role="header_user"],
+.preview-mount svg[data-highlight="header_at"] [data-role="header_at"],
+.preview-mount svg[data-highlight="header_host"] [data-role="header_host"],
+.preview-mount svg[data-highlight="header_rule"] [data-role="header_rule"],
+.preview-mount svg[data-highlight="key"] [data-role="key"],
+.preview-mount svg[data-highlight="colon"] [data-role="colon"],
+.preview-mount svg[data-highlight="dots"] [data-role="dots"],
+.preview-mount svg[data-highlight="value"] [data-role="value"],
+.preview-mount svg[data-highlight="text"] [data-role="text"] {
+    opacity: 1;
+    fill-opacity: 1;
+    filter: drop-shadow(0 0 6px currentColor);
 }
 
 .canvas-note {

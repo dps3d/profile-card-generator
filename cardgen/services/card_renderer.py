@@ -423,6 +423,7 @@ class TextSpan:
 
     text: str
     color: str
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -479,11 +480,17 @@ def compute_layout(config: CardConfig) -> CardLayout:
     if config.show_header:
         header_spans: list[TextSpan] = []
         if config.header_user:
-            header_spans.append(TextSpan(config.header_user, colors["header_user"]))
+            header_spans.append(
+                TextSpan(config.header_user, colors["header_user"], "header_user")
+            )
         if config.header_at:
-            header_spans.append(TextSpan(config.header_at, colors["header_at"]))
+            header_spans.append(
+                TextSpan(config.header_at, colors["header_at"], "header_at")
+            )
         if config.header_host:
-            header_spans.append(TextSpan(config.header_host, colors["header_host"]))
+            header_spans.append(
+                TextSpan(config.header_host, colors["header_host"], "header_host")
+            )
 
         prefix_len = (
             len(config.header_user) + len(config.header_at) + len(config.header_host)
@@ -494,6 +501,7 @@ def compute_layout(config: CardConfig) -> CardLayout:
                 TextSpan(
                     f" {config.header_rule_char * rule_len}",
                     colors["header_rule"],
+                    "header_rule",
                 )
             )
         right_rows.append(header_spans)
@@ -507,7 +515,9 @@ def compute_layout(config: CardConfig) -> CardLayout:
         elif row_type == "text":
             text_val = row.get("text", "")
             text_color = row.get("color", colors["text"])
-            right_rows.append([TextSpan(text_val, text_color)] if text_val else [])
+            right_rows.append(
+                [TextSpan(text_val, text_color, "text")] if text_val else []
+            )
         else:
             key = row.get("key", "")
             value = row.get("value", "")
@@ -521,12 +531,14 @@ def compute_layout(config: CardConfig) -> CardLayout:
             )
             spans: list[TextSpan] = []
             if key:
-                spans.append(TextSpan(key, key_color))
+                spans.append(TextSpan(key, key_color, "key"))
             if config.key_suffix:
-                spans.append(TextSpan(config.key_suffix, colors["colon"]))
-            spans.append(TextSpan(f" {config.dot_char * dots_count} ", colors["dots"]))
+                spans.append(TextSpan(config.key_suffix, colors["colon"], "colon"))
+            spans.append(
+                TextSpan(f" {config.dot_char * dots_count} ", colors["dots"], "dots")
+            )
             if value:
-                spans.append(TextSpan(value, value_color))
+                spans.append(TextSpan(value, value_color, "value"))
             right_rows.append(spans)
 
     has_ascii = len(ascii_lines) > 0
@@ -606,13 +618,13 @@ def render_svg(config: CardConfig) -> str:
         rect_h = max(1.0, height - config.border_width)
         radius = max(0.0, config.border_radius - half)
         parts.append(
-            f'<rect x="{half}" y="{half}" width="{rect_w:.2f}" height="{rect_h:.2f}" '
+            f'<rect data-role="bg" x="{half}" y="{half}" width="{rect_w:.2f}" height="{rect_h:.2f}" '
             f'rx="{radius:.2f}" ry="{radius:.2f}" fill="{colors["bg"]}" '
             f'stroke="{colors["border"]}" stroke-width="{config.border_width}"/>'
         )
     else:
         parts.append(
-            f'<rect x="0" y="0" width="{width}" height="{height}" '
+            f'<rect data-role="bg" x="0" y="0" width="{width}" height="{height}" '
             f'rx="{config.border_radius}" ry="{config.border_radius}" fill="{colors["bg"]}"/>'
         )
 
@@ -633,13 +645,13 @@ def render_svg(config: CardConfig) -> str:
             ascii_line = layout.ascii_lines[ascii_idx]
             if ascii_line:
                 parts.append(
-                    f'<text x="{left_x}" y="{y}" class="mono" xml:space="preserve" '
+                    f'<text data-role="ascii" x="{left_x}" y="{y}" class="mono" xml:space="preserve" '
                     f'fill="{colors["ascii"]}">{xml_escape(ascii_line)}</text>'
                 )
 
         if layout.show_divider:
             parts.append(
-                f'<text x="{divider_x}" y="{y}" class="mono" xml:space="preserve" '
+                f'<text data-role="divider" x="{divider_x}" y="{y}" class="mono" xml:space="preserve" '
                 f'fill="{colors["divider"]}">{xml_escape(config.divider_char)}</text>'
             )
 
@@ -648,7 +660,11 @@ def render_svg(config: CardConfig) -> str:
             spans = layout.right_rows[right_idx]
             if spans:
                 tspan_str = "".join(
-                    f'<tspan fill="{span.color}">{xml_escape(span.text)}</tspan>'
+                    (
+                        f'<tspan data-role="{span.role}" fill="{span.color}">{xml_escape(span.text)}</tspan>'
+                        if span.role
+                        else f'<tspan fill="{span.color}">{xml_escape(span.text)}</tspan>'
+                    )
                     for span in spans
                 )
                 parts.append(

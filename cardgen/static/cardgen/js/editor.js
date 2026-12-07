@@ -162,6 +162,7 @@ let state = null;
 let currentImageFile = null;
 let lastSvgText = "";
 let previewZoom = 1.0;
+let activeHighlightRole = null;
 let previewInFlight = false;
 let previewQueued = false;
 let asciiInFlight = false;
@@ -237,6 +238,16 @@ const applyPreviewZoom = () => {
     els.zoomInBtn.disabled = previewZoom >= maxZoom - 0.005;
 };
 
+const applyPreviewHighlight = () => {
+    const svgEl = els.previewMount.querySelector("svg");
+    if (!svgEl) return;
+    if (activeHighlightRole) {
+        svgEl.dataset.highlight = activeHighlightRole;
+    } else {
+        delete svgEl.dataset.highlight;
+    }
+};
+
 const requestLivePreview = () => {
     saveState();
     if (previewInFlight) {
@@ -273,6 +284,7 @@ async function renderLivePreview(statusOverride = null) {
             const h = svgEl.getAttribute("height") ?? "?";
             els.previewDims.textContent = `${w} × ${h} px`;
             applyPreviewZoom();
+            applyPreviewHighlight();
         }
         setStatus(els.previewStatus, statusOverride ?? "100% local · auto-saved in browser");
     } catch (err) {
@@ -589,11 +601,22 @@ function renderColorsList() {
             }
         });
 
-        return createEl("div", { className: "color-row" }, [
+        const rowEl = createEl("div", { className: "color-row" }, [
             createEl("label", { textContent: labelText }),
             picker,
             hexInput,
         ]);
+        rowEl.addEventListener("mouseenter", () => {
+            activeHighlightRole = key;
+            applyPreviewHighlight();
+        });
+        rowEl.addEventListener("mouseleave", () => {
+            if (activeHighlightRole === key) {
+                activeHighlightRole = null;
+                applyPreviewHighlight();
+            }
+        });
+        return rowEl;
     });
 
     els.colorsList.replaceChildren(...rows);
@@ -898,6 +921,7 @@ function bindEvents() {
             e.preventDefault();
             previewZoom += e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
             applyPreviewZoom();
+            applyPreviewHighlight();
         },
         { passive: false }
     );
