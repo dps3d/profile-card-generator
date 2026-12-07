@@ -142,10 +142,10 @@
     let state = null;
     let currentImageFile = null;
     let lastSvgText = "";
-    let previewTimer = null;
-    let asciiTimer = null;
-    let previewController = null;
-    let asciiController = null;
+    let previewInFlight = false;
+    let previewQueued = false;
+    let asciiInFlight = false;
+    let asciiQueued = false;
 
     function clone(obj) {
         return JSON.parse(JSON.stringify(obj));
@@ -196,20 +196,19 @@
         }
     }
 
-    function schedulePreview(delay = 90) {
+    function requestLivePreview() {
         saveState();
-        if (previewTimer) {
-            clearTimeout(previewTimer);
+        if (previewInFlight) {
+            previewQueued = true;
+            return;
         }
-        previewTimer = setTimeout(renderLivePreview, delay);
+        renderLivePreview();
     }
 
-    async function renderLivePreview() {
+    async function renderLivePreview(statusOverride = null) {
         if (!state) return;
-        if (previewController) {
-            previewController.abort();
-        }
-        previewController = new AbortController();
+        previewInFlight = true;
+        previewQueued = false;
 
         try {
             const response = await fetch(urls.svg, {
@@ -219,7 +218,6 @@
                     "X-CSRFToken": getCsrfToken(),
                 },
                 body: JSON.stringify(state),
-                signal: previewController.signal,
             });
             if (!response.ok) {
                 throw new Error(`Render failed (${response.status})`);
@@ -233,32 +231,35 @@
                 const h = svgEl.getAttribute("height") || "?";
                 els.previewDims.textContent = `${w} × ${h} px`;
             }
-            setPreviewStatus("100% local · auto-saved in browser");
+            setPreviewStatus(statusOverride || "100% local · auto-saved in browser");
         } catch (err) {
-            if (err && err.name === "AbortError") {
-                return;
+            setPreviewStatus((err && err.message) || "Preview error", true);
+        } finally {
+            previewInFlight = false;
+            if (previewQueued) {
+                previewQueued = false;
+                renderLivePreview();
             }
-            setPreviewStatus(err.message || "Preview error", true);
         }
     }
 
-    function scheduleAsciiConversion(delay = 140) {
+    function requestAsciiConversion() {
         if (!currentImageFile) return;
-        if (asciiTimer) {
-            clearTimeout(asciiTimer);
+        if (asciiInFlight) {
+            asciiQueued = true;
+            return;
         }
-        asciiTimer = setTimeout(convertCurrentImage, delay);
+        convertCurrentImage();
     }
 
     async function convertCurrentImage() {
         if (!currentImageFile || !state) return;
-        if (asciiController) {
-            asciiController.abort();
-        }
-        asciiController = new AbortController();
+        asciiInFlight = true;
+        asciiQueued = false;
+        const targetFile = currentImageFile;
 
         const formData = new FormData();
-        formData.append("image", currentImageFile);
+        formData.append("image", targetFile);
         formData.append("width", els.asciiWidthInput.value);
         formData.append("aspect_ratio", els.aspectRatioInput.value);
         formData.append("charset_preset", els.charsetPresetSelect.value);
@@ -281,11 +282,13 @@
                     "X-CSRFToken": getCsrfToken(),
                 },
                 body: formData,
-                signal: asciiController.signal,
             });
             const data = await response.json();
             if (!response.ok) {
                 throw new Error(data.error || `Conversion failed (${response.status})`);
+            }
+            if (currentImageFile !== targetFile) {
+                return;
             }
             state.ascii_art = data.ascii;
             state.show_ascii = true;
@@ -296,12 +299,17 @@
                     ? "bg: kept"
                     : `bg: ${data.bg_removal_used}`;
             setAsciiStatus(`ASCII ${data.width}×${data.height} chars (${bgNote})`);
-            schedulePreview(20);
+            requestLivePreview();
         } catch (err) {
-            if (err && err.name === "AbortError") {
-                return;
+            if (currentImageFile === targetFile) {
+                setAsciiStatus((err && err.message) || "Image conversion failed", true);
             }
-            setAsciiStatus(err.message || "Image conversion failed", true);
+        } finally {
+            asciiInFlight = false;
+            if (asciiQueued && currentImageFile) {
+                asciiQueued = false;
+                convertCurrentImage();
+            }
         }
     }
 
@@ -316,10 +324,46 @@
 
     function clearSelectedFile() {
         currentImageFile = null;
+        asciiQueued = false;
         els.imageFileInput.value = "";
         els.fileMeta.textContent = "Processed in memory only (max 10 MB)";
         els.fileActionsRow.hidden = true;
         setAsciiStatus("");
+    }
+
+    function resetAllToDefaults() {
+        if (!defaultsConfig) return;
+        localStorage.removeItem(STORAGE_KEY);
+        clearSelectedFile();
+
+        els.asciiWidthInput.value = "44";
+        els.asciiWidthVal.textContent = "44";
+        els.aspectRatioInput.value = "0.50";
+        els.aspectRatioVal.textContent = "0.50";
+        els.charsetPresetSelect.value = "classic";
+        els.customCharsetInput.value = "";
+        els.brightnessInput.value = "1.00";
+        els.brightnessVal.textContent = "1.00";
+        els.contrastInput.value = "1.00";
+        els.contrastVal.textContent = "1.00";
+        els.invertInput.checked = false;
+        els.removeBgInput.checked = false;
+        els.bgToleranceInput.value = "38";
+        els.bgToleranceVal.textContent = "38";
+        els.bgThresholdInput.value = "0";
+        els.bgThresholdVal.textContent = "0";
+        els.bgCutoffModeInput.value = "dark";
+        els.trimEmptyInput.checked = true;
+        els.pngScaleSelect.value = "2";
+
+        state = clone(defaultsConfig);
+        syncControlsFromState();
+        saveState();
+        if (previewInFlight) {
+            previewQueued = true;
+        } else {
+            renderLivePreview("Reset to initial defaults");
+        }
     }
 
     function renderRowsEditor() {
@@ -357,7 +401,7 @@
                 state.rows[index - 1] = state.rows[index];
                 state.rows[index] = copy;
                 renderRowsEditor();
-                schedulePreview();
+                requestLivePreview();
             });
 
             const downBtn = document.createElement("button");
@@ -372,7 +416,7 @@
                 state.rows[index + 1] = state.rows[index];
                 state.rows[index] = copy;
                 renderRowsEditor();
-                schedulePreview();
+                requestLivePreview();
             });
 
             const delBtn = document.createElement("button");
@@ -383,7 +427,7 @@
             delBtn.addEventListener("click", () => {
                 state.rows.splice(index, 1);
                 renderRowsEditor();
-                schedulePreview();
+                requestLivePreview();
             });
 
             controls.append(upBtn, downBtn, delBtn);
@@ -397,7 +441,7 @@
                 textInput.value = row.text || "";
                 textInput.addEventListener("input", () => {
                     row.text = textInput.value;
-                    schedulePreview();
+                    requestLivePreview();
                 });
                 wrapper.appendChild(textInput);
             } else if (row.type !== "spacer") {
@@ -410,7 +454,7 @@
                 keyInput.value = row.key || "";
                 keyInput.addEventListener("input", () => {
                     row.key = keyInput.value;
-                    schedulePreview();
+                    requestLivePreview();
                 });
 
                 const valInput = document.createElement("input");
@@ -419,7 +463,7 @@
                 valInput.value = row.value || "";
                 valInput.addEventListener("input", () => {
                     row.value = valInput.value;
-                    schedulePreview();
+                    requestLivePreview();
                 });
 
                 grid.append(keyInput, valInput);
@@ -456,7 +500,7 @@
                 state.colors = { ...palette };
                 syncThemeButtons();
                 renderColorsList();
-                schedulePreview(20);
+                requestLivePreview();
             });
             els.themesGrid.appendChild(btn);
         });
@@ -490,7 +534,7 @@
             picker.addEventListener("input", () => {
                 state.colors[key] = picker.value;
                 hexInput.value = picker.value;
-                schedulePreview();
+                requestLivePreview();
             });
 
             hexInput.addEventListener("input", () => {
@@ -498,10 +542,10 @@
                 if (/^#[0-9a-fA-F]{6}$/.test(val)) {
                     state.colors[key] = val;
                     picker.value = val;
-                    schedulePreview();
+                    requestLivePreview();
                 } else if (/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?$/.test(val)) {
                     state.colors[key] = val;
-                    schedulePreview();
+                    requestLivePreview();
                 }
             });
 
@@ -615,39 +659,39 @@
         // ASCII conversion controls
         els.showAsciiInput.addEventListener("change", () => {
             state.show_ascii = els.showAsciiInput.checked;
-            schedulePreview(20);
+            requestLivePreview();
         });
         els.asciiArtInput.addEventListener("input", () => {
             state.ascii_art = els.asciiArtInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
 
         bindRangeWithLabel(els.asciiWidthInput, els.asciiWidthVal, String, () =>
-            scheduleAsciiConversion()
+            requestAsciiConversion()
         );
         bindRangeWithLabel(
             els.aspectRatioInput,
             els.aspectRatioVal,
             (v) => Number(v).toFixed(2),
-            () => scheduleAsciiConversion()
+            () => requestAsciiConversion()
         );
         bindRangeWithLabel(
             els.brightnessInput,
             els.brightnessVal,
             (v) => Number(v).toFixed(2),
-            () => scheduleAsciiConversion()
+            () => requestAsciiConversion()
         );
         bindRangeWithLabel(
             els.contrastInput,
             els.contrastVal,
             (v) => Number(v).toFixed(2),
-            () => scheduleAsciiConversion()
+            () => requestAsciiConversion()
         );
         bindRangeWithLabel(els.bgToleranceInput, els.bgToleranceVal, String, () =>
-            scheduleAsciiConversion()
+            requestAsciiConversion()
         );
         bindRangeWithLabel(els.bgThresholdInput, els.bgThresholdVal, String, () =>
-            scheduleAsciiConversion()
+            requestAsciiConversion()
         );
 
         [
@@ -657,77 +701,77 @@
             els.removeBgInput,
             els.trimEmptyInput,
         ].forEach((el) => {
-            el.addEventListener("change", () => scheduleAsciiConversion(40));
+            el.addEventListener("change", () => requestAsciiConversion());
         });
         els.customCharsetInput.addEventListener("input", () =>
-            scheduleAsciiConversion(220)
+            requestAsciiConversion()
         );
 
         // Content controls
         els.showHeaderInput.addEventListener("change", () => {
             state.show_header = els.showHeaderInput.checked;
-            schedulePreview(20);
+            requestLivePreview();
         });
         els.headerSpacerInput.addEventListener("change", () => {
             state.header_spacer = els.headerSpacerInput.checked;
-            schedulePreview(20);
+            requestLivePreview();
         });
         els.headerUserInput.addEventListener("input", () => {
             state.header_user = els.headerUserInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
         els.headerHostInput.addEventListener("input", () => {
             state.header_host = els.headerHostInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
         els.headerAtInput.addEventListener("input", () => {
             state.header_at = els.headerAtInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
         els.headerRuleCharInput.addEventListener("input", () => {
             state.header_rule_char = els.headerRuleCharInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
 
         els.addItemRowBtn.addEventListener("click", () => {
             state.rows.push({ type: "item", key: "Field", value: "Value" });
             renderRowsEditor();
-            schedulePreview();
+            requestLivePreview();
         });
         els.addSpacerRowBtn.addEventListener("click", () => {
             state.rows.push({ type: "spacer" });
             renderRowsEditor();
-            schedulePreview();
+            requestLivePreview();
         });
         els.addTextRowBtn.addEventListener("click", () => {
             state.rows.push({ type: "text", text: "Custom note" });
             renderRowsEditor();
-            schedulePreview();
+            requestLivePreview();
         });
 
         els.keySuffixInput.addEventListener("input", () => {
             state.key_suffix = els.keySuffixInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
         els.dotCharInput.addEventListener("input", () => {
             if (els.dotCharInput.value) {
                 state.dot_char = els.dotCharInput.value[0];
-                schedulePreview();
+                requestLivePreview();
             }
         });
         els.minDotsInput.addEventListener("input", () => {
             state.min_dots = Number(els.minDotsInput.value) || 2;
-            schedulePreview();
+            requestLivePreview();
         });
 
         // Layout controls
         els.fontFamilySelect.addEventListener("change", () => {
             state.font_family = els.fontFamilySelect.value;
-            schedulePreview(20);
+            requestLivePreview();
         });
         bindRangeWithLabel(els.fontSizeInput, els.fontSizeVal, String, (v) => {
             state.font_size = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         bindRangeWithLabel(
             els.lineHeightInput,
@@ -735,44 +779,44 @@
             (v) => Number(v).toFixed(2),
             (v) => {
                 state.line_height = Number(v);
-                schedulePreview();
+                requestLivePreview();
             }
         );
         bindRangeWithLabel(els.rightWidthInput, els.rightWidthVal, String, (v) => {
             state.right_width = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         bindRangeWithLabel(els.columnGapInput, els.columnGapVal, String, (v) => {
             state.column_gap = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         els.verticalAlignSelect.addEventListener("change", () => {
             state.vertical_align = els.verticalAlignSelect.value;
-            schedulePreview(20);
+            requestLivePreview();
         });
         els.dividerCharInput.addEventListener("input", () => {
             state.divider_char = els.dividerCharInput.value;
-            schedulePreview();
+            requestLivePreview();
         });
         els.showDividerInput.addEventListener("change", () => {
             state.show_divider = els.showDividerInput.checked;
-            schedulePreview(20);
+            requestLivePreview();
         });
         bindRangeWithLabel(els.paddingXInput, els.paddingXVal, String, (v) => {
             state.padding_x = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         bindRangeWithLabel(els.paddingYInput, els.paddingYVal, String, (v) => {
             state.padding_y = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         bindRangeWithLabel(els.borderRadiusInput, els.borderRadiusVal, String, (v) => {
             state.border_radius = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
         bindRangeWithLabel(els.borderWidthInput, els.borderWidthVal, String, (v) => {
             state.border_width = Number(v);
-            schedulePreview();
+            requestLivePreview();
         });
 
         // Top actions
@@ -817,7 +861,7 @@
                 const parsed = JSON.parse(text);
                 state = mergeWithDefaults(defaultsConfig, parsed);
                 syncControlsFromState();
-                schedulePreview(20);
+                requestLivePreview();
                 setPreviewStatus("Config imported locally");
             } catch {
                 setPreviewStatus("Invalid JSON config file", true);
@@ -826,13 +870,7 @@
             }
         });
 
-        els.resetBtn.addEventListener("click", () => {
-            localStorage.removeItem(STORAGE_KEY);
-            clearSelectedFile();
-            state = clone(defaultsConfig);
-            syncControlsFromState();
-            schedulePreview(20);
-        });
+        els.resetBtn.addEventListener("click", resetAllToDefaults);
     }
 
     function triggerDownload(blob, filename) {
