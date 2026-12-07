@@ -352,7 +352,14 @@
                     <span id="previewDims" class="mono-val">—</span>
                     <span id="previewStatus" class="hint-text">100% local · auto-saved in browser</span>
                 </div>
-                <button type="button" id="copySvgBtn" class="btn btn-sm">Copy SVG</button>
+                <div class="canvas-bar-right">
+                    <div class="zoom-controls" aria-label="Preview zoom">
+                        <button type="button" id="zoomOutBtn" class="btn btn-icon" title="Zoom out">−</button>
+                        <button type="button" id="zoomResetBtn" class="btn btn-sm zoom-readout" title="Reset zoom to 100%">100%</button>
+                        <button type="button" id="zoomInBtn" class="btn btn-icon" title="Zoom in">+</button>
+                    </div>
+                    <button type="button" id="copySvgBtn" class="btn btn-sm">Copy SVG</button>
+                </div>
             </footer>
         </section>
     </main>

@@ -34,6 +34,10 @@ const FONT_LABELS = {
     consolas: "Consolas",
 };
 
+const MIN_ZOOM = 0.5;
+const ZOOM_STEP = 0.1;
+const MAX_CANVAS_FILL = 0.82;
+
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?$/;
 const FULL_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -141,9 +145,13 @@ const els = {
     borderWidthVal: document.querySelector("#borderWidthVal"),
 
     // Preview
+    canvasScroll: document.querySelector(".canvas-scroll"),
     previewMount: document.querySelector("#previewMount"),
     previewDims: document.querySelector("#previewDims"),
     previewStatus: document.querySelector("#previewStatus"),
+    zoomOutBtn: document.querySelector("#zoomOutBtn"),
+    zoomResetBtn: document.querySelector("#zoomResetBtn"),
+    zoomInBtn: document.querySelector("#zoomInBtn"),
 };
 
 let defaultsConfig = null;
@@ -153,6 +161,7 @@ let charsetPresets = {};
 let state = null;
 let currentImageFile = null;
 let lastSvgText = "";
+let previewZoom = 1.0;
 let previewInFlight = false;
 let previewQueued = false;
 let asciiInFlight = false;
@@ -197,6 +206,37 @@ const saveState = () => {
     }
 };
 
+const getZoomBounds = (svgW, svgH) => {
+    const availW = Math.max(200, els.canvasScroll.clientWidth || 800);
+    const availH = Math.max(200, els.canvasScroll.clientHeight || 600);
+    const fitScale = Math.min(
+        (availW * MAX_CANVAS_FILL) / Math.max(1, svgW),
+        (availH * MAX_CANVAS_FILL) / Math.max(1, svgH)
+    );
+    const maxZoom = Math.max(0.5, Math.min(2.5, fitScale));
+    const minZoom = Math.min(MIN_ZOOM, maxZoom);
+    return { minZoom, maxZoom };
+};
+
+const applyPreviewZoom = () => {
+    const svgEl = els.previewMount.querySelector("svg");
+    if (!svgEl) return;
+
+    const svgW = Number(svgEl.getAttribute("width")) || 0;
+    const svgH = Number(svgEl.getAttribute("height")) || 0;
+    if (!svgW || !svgH) return;
+
+    const { minZoom, maxZoom } = getZoomBounds(svgW, svgH);
+    previewZoom = Math.min(maxZoom, Math.max(minZoom, previewZoom));
+
+    svgEl.style.width = `${(svgW * previewZoom).toFixed(1)}px`;
+    svgEl.style.height = `${(svgH * previewZoom).toFixed(1)}px`;
+
+    els.zoomResetBtn.textContent = `${Math.round(previewZoom * 100)}%`;
+    els.zoomOutBtn.disabled = previewZoom <= minZoom + 0.005;
+    els.zoomInBtn.disabled = previewZoom >= maxZoom - 0.005;
+};
+
 const requestLivePreview = () => {
     saveState();
     if (previewInFlight) {
@@ -232,6 +272,7 @@ async function renderLivePreview(statusOverride = null) {
             const w = svgEl.getAttribute("width") ?? "?";
             const h = svgEl.getAttribute("height") ?? "?";
             els.previewDims.textContent = `${w} × ${h} px`;
+            applyPreviewZoom();
         }
         setStatus(els.previewStatus, statusOverride ?? "100% local · auto-saved in browser");
     } catch (err) {
@@ -367,6 +408,7 @@ const resetAllToDefaults = () => {
     els.bgCutoffModeInput.value = "dark";
     els.trimEmptyInput.checked = true;
     els.pngScaleSelect.value = "2";
+    previewZoom = 1.0;
 
     state = structuredClone(defaultsConfig);
     syncControlsFromState();
@@ -835,6 +877,31 @@ function bindEvents() {
     });
 
     els.resetBtn.addEventListener("click", resetAllToDefaults);
+
+    // Preview zoom
+    els.zoomInBtn.addEventListener("click", () => {
+        previewZoom += ZOOM_STEP;
+        applyPreviewZoom();
+    });
+    els.zoomOutBtn.addEventListener("click", () => {
+        previewZoom -= ZOOM_STEP;
+        applyPreviewZoom();
+    });
+    els.zoomResetBtn.addEventListener("click", () => {
+        previewZoom = 1.0;
+        applyPreviewZoom();
+    });
+    els.canvasScroll.addEventListener(
+        "wheel",
+        (e) => {
+            if (!els.previewMount.querySelector("svg")) return;
+            e.preventDefault();
+            previewZoom += e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+            applyPreviewZoom();
+        },
+        { passive: false }
+    );
+    window.addEventListener("resize", applyPreviewZoom);
 }
 
 async function init() {
