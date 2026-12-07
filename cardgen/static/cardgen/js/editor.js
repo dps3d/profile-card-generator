@@ -1,964 +1,884 @@
-(() => {
-    "use strict";
+const STORAGE_KEY = "profile_card_generator_v1";
 
-    const STORAGE_KEY = "profile_card_generator_v1";
-    const COLOR_LABELS = [
-        ["bg", "Card background"],
-        ["border", "Card border"],
-        ["ascii", "ASCII art"],
-        ["divider", "Column divider"],
-        ["header_user", "Header user"],
-        ["header_at", "Header separator"],
-        ["header_host", "Header host"],
-        ["header_rule", "Header rule"],
-        ["key", "Field key"],
-        ["colon", "Key suffix"],
-        ["dots", "Dot leaders"],
-        ["value", "Field value"],
-        ["text", "Plain text row"],
-    ];
+const COLOR_LABELS = [
+    ["bg", "Card background"],
+    ["border", "Card border"],
+    ["ascii", "ASCII art"],
+    ["divider", "Column divider"],
+    ["header_user", "Header user"],
+    ["header_at", "Header separator"],
+    ["header_host", "Header host"],
+    ["header_rule", "Header rule"],
+    ["key", "Field key"],
+    ["colon", "Key suffix"],
+    ["dots", "Dot leaders"],
+    ["value", "Field value"],
+    ["text", "Plain text row"],
+];
 
-    const THEME_LABELS = {
-        github_dark: "GitHub Dark",
-        dracula: "Dracula",
-        catppuccin_mocha: "Catppuccin",
-        nord: "Nord",
-        gruvbox_dark: "Gruvbox",
-        tokyo_night: "Tokyo Night",
-        github_light: "GitHub Light",
-    };
+const THEME_LABELS = {
+    github_dark: "GitHub Dark",
+    dracula: "Dracula",
+    catppuccin_mocha: "Catppuccin",
+    nord: "Nord",
+    gruvbox_dark: "Gruvbox",
+    tokyo_night: "Tokyo Night",
+    github_light: "GitHub Light",
+};
 
-    const FONT_LABELS = {
-        system: "System Monospace",
-        jetbrains: "JetBrains Mono",
-        fira: "Fira Code",
-        dejavu: "DejaVu Sans Mono",
-        consolas: "Consolas",
-    };
+const FONT_LABELS = {
+    system: "System Monospace",
+    jetbrains: "JetBrains Mono",
+    fira: "Fira Code",
+    dejavu: "DejaVu Sans Mono",
+    consolas: "Consolas",
+};
 
-    const body = document.body;
-    const urls = {
-        defaults: body.dataset.defaultsUrl,
-        presets: body.dataset.presetsUrl,
-        ascii: body.dataset.asciiUrl,
-        svg: body.dataset.svgUrl,
-        png: body.dataset.pngUrl,
-    };
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?$/;
+const FULL_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
-    const els = {
-        tabs: document.querySelectorAll(".tab-btn"),
-        panels: document.querySelectorAll(".tab-panel"),
-        importJsonInput: document.getElementById("importJsonInput"),
-        importJsonBtn: document.getElementById("importJsonBtn"),
-        exportJsonBtn: document.getElementById("exportJsonBtn"),
-        resetBtn: document.getElementById("resetBtn"),
-        pngScaleSelect: document.getElementById("pngScaleSelect"),
-        downloadSvgBtn: document.getElementById("downloadSvgBtn"),
-        downloadPngBtn: document.getElementById("downloadPngBtn"),
-        copySvgBtn: document.getElementById("copySvgBtn"),
-
-        // ASCII tab
-        showAsciiInput: document.getElementById("showAsciiInput"),
-        dropzone: document.getElementById("dropzone"),
-        imageFileInput: document.getElementById("imageFileInput"),
-        fileMeta: document.getElementById("fileMeta"),
-        fileActionsRow: document.getElementById("fileActionsRow"),
-        reconvertBtn: document.getElementById("reconvertBtn"),
-        clearImageBtn: document.getElementById("clearImageBtn"),
-        asciiStatus: document.getElementById("asciiStatus"),
-        bgMethodBadge: document.getElementById("bgMethodBadge"),
-        removeBgInput: document.getElementById("removeBgInput"),
-        bgToleranceInput: document.getElementById("bgToleranceInput"),
-        bgToleranceVal: document.getElementById("bgToleranceVal"),
-        bgCutoffModeInput: document.getElementById("bgCutoffModeInput"),
-        bgThresholdInput: document.getElementById("bgThresholdInput"),
-        bgThresholdVal: document.getElementById("bgThresholdVal"),
-        asciiWidthInput: document.getElementById("asciiWidthInput"),
-        asciiWidthVal: document.getElementById("asciiWidthVal"),
-        aspectRatioInput: document.getElementById("aspectRatioInput"),
-        aspectRatioVal: document.getElementById("aspectRatioVal"),
-        charsetPresetSelect: document.getElementById("charsetPresetSelect"),
-        customCharsetInput: document.getElementById("customCharsetInput"),
-        brightnessInput: document.getElementById("brightnessInput"),
-        brightnessVal: document.getElementById("brightnessVal"),
-        contrastInput: document.getElementById("contrastInput"),
-        contrastVal: document.getElementById("contrastVal"),
-        invertInput: document.getElementById("invertInput"),
-        trimEmptyInput: document.getElementById("trimEmptyInput"),
-        asciiArtInput: document.getElementById("asciiArtInput"),
-
-        // Content tab
-        showHeaderInput: document.getElementById("showHeaderInput"),
-        headerSpacerInput: document.getElementById("headerSpacerInput"),
-        headerUserInput: document.getElementById("headerUserInput"),
-        headerHostInput: document.getElementById("headerHostInput"),
-        headerAtInput: document.getElementById("headerAtInput"),
-        headerRuleCharInput: document.getElementById("headerRuleCharInput"),
-        rowsList: document.getElementById("rowsList"),
-        addItemRowBtn: document.getElementById("addItemRowBtn"),
-        addSpacerRowBtn: document.getElementById("addSpacerRowBtn"),
-        addTextRowBtn: document.getElementById("addTextRowBtn"),
-        keySuffixInput: document.getElementById("keySuffixInput"),
-        dotCharInput: document.getElementById("dotCharInput"),
-        minDotsInput: document.getElementById("minDotsInput"),
-
-        // Colors tab
-        themesGrid: document.getElementById("themesGrid"),
-        colorsList: document.getElementById("colorsList"),
-
-        // Layout tab
-        fontFamilySelect: document.getElementById("fontFamilySelect"),
-        fontSizeInput: document.getElementById("fontSizeInput"),
-        fontSizeVal: document.getElementById("fontSizeVal"),
-        lineHeightInput: document.getElementById("lineHeightInput"),
-        lineHeightVal: document.getElementById("lineHeightVal"),
-        rightWidthInput: document.getElementById("rightWidthInput"),
-        rightWidthVal: document.getElementById("rightWidthVal"),
-        columnGapInput: document.getElementById("columnGapInput"),
-        columnGapVal: document.getElementById("columnGapVal"),
-        verticalAlignSelect: document.getElementById("verticalAlignSelect"),
-        dividerCharInput: document.getElementById("dividerCharInput"),
-        showDividerInput: document.getElementById("showDividerInput"),
-        paddingXInput: document.getElementById("paddingXInput"),
-        paddingXVal: document.getElementById("paddingXVal"),
-        paddingYInput: document.getElementById("paddingYInput"),
-        paddingYVal: document.getElementById("paddingYVal"),
-        borderRadiusInput: document.getElementById("borderRadiusInput"),
-        borderRadiusVal: document.getElementById("borderRadiusVal"),
-        borderWidthInput: document.getElementById("borderWidthInput"),
-        borderWidthVal: document.getElementById("borderWidthVal"),
-
-        // Preview
-        previewMount: document.getElementById("previewMount"),
-        previewDims: document.getElementById("previewDims"),
-        previewStatus: document.getElementById("previewStatus"),
-    };
-
-    let defaultsConfig = null;
-    let themes = {};
-    let fontFamilies = {};
-    let charsetPresets = {};
-    let aiBgAvailable = false;
-    let state = null;
-    let currentImageFile = null;
-    let lastSvgText = "";
-    let previewInFlight = false;
-    let previewQueued = false;
-    let asciiInFlight = false;
-    let asciiQueued = false;
-
-    function clone(obj) {
-        return JSON.parse(JSON.stringify(obj));
-    }
-
-    function getCsrfToken() {
-        const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-        if (match) {
-            return decodeURIComponent(match[1]);
+const createEl = (tag, props = {}, children = []) => {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+        if (key === "dataset" && value && typeof value === "object") {
+            Object.assign(el.dataset, value);
+        } else if (key === "style" && value && typeof value === "object") {
+            Object.assign(el.style, value);
+        } else if (value !== undefined) {
+            el[key] = value;
         }
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") || "" : "";
     }
-
-    function setAsciiStatus(message, isError = false) {
-        els.asciiStatus.textContent = message;
-        els.asciiStatus.classList.toggle("is-error", isError);
+    if (children.length > 0) {
+        el.append(...children);
     }
+    return el;
+};
 
-    function setPreviewStatus(message, isError = false) {
-        els.previewStatus.textContent = message;
-        els.previewStatus.classList.toggle("is-error", isError);
+const { defaultsUrl, presetsUrl, asciiUrl, svgUrl, pngUrl } = document.body.dataset;
+
+const els = {
+    tabs: [...document.querySelectorAll(".tab-btn")],
+    panels: [...document.querySelectorAll(".tab-panel")],
+    importJsonInput: document.querySelector("#importJsonInput"),
+    importJsonBtn: document.querySelector("#importJsonBtn"),
+    exportJsonBtn: document.querySelector("#exportJsonBtn"),
+    resetBtn: document.querySelector("#resetBtn"),
+    pngScaleSelect: document.querySelector("#pngScaleSelect"),
+    downloadSvgBtn: document.querySelector("#downloadSvgBtn"),
+    downloadPngBtn: document.querySelector("#downloadPngBtn"),
+    copySvgBtn: document.querySelector("#copySvgBtn"),
+
+    // ASCII tab
+    showAsciiInput: document.querySelector("#showAsciiInput"),
+    dropzone: document.querySelector("#dropzone"),
+    imageFileInput: document.querySelector("#imageFileInput"),
+    fileMeta: document.querySelector("#fileMeta"),
+    fileActionsRow: document.querySelector("#fileActionsRow"),
+    reconvertBtn: document.querySelector("#reconvertBtn"),
+    clearImageBtn: document.querySelector("#clearImageBtn"),
+    asciiStatus: document.querySelector("#asciiStatus"),
+    bgMethodBadge: document.querySelector("#bgMethodBadge"),
+    removeBgInput: document.querySelector("#removeBgInput"),
+    bgToleranceInput: document.querySelector("#bgToleranceInput"),
+    bgToleranceVal: document.querySelector("#bgToleranceVal"),
+    bgCutoffModeInput: document.querySelector("#bgCutoffModeInput"),
+    bgThresholdInput: document.querySelector("#bgThresholdInput"),
+    bgThresholdVal: document.querySelector("#bgThresholdVal"),
+    asciiWidthInput: document.querySelector("#asciiWidthInput"),
+    asciiWidthVal: document.querySelector("#asciiWidthVal"),
+    aspectRatioInput: document.querySelector("#aspectRatioInput"),
+    aspectRatioVal: document.querySelector("#aspectRatioVal"),
+    charsetPresetSelect: document.querySelector("#charsetPresetSelect"),
+    customCharsetInput: document.querySelector("#customCharsetInput"),
+    brightnessInput: document.querySelector("#brightnessInput"),
+    brightnessVal: document.querySelector("#brightnessVal"),
+    contrastInput: document.querySelector("#contrastInput"),
+    contrastVal: document.querySelector("#contrastVal"),
+    invertInput: document.querySelector("#invertInput"),
+    trimEmptyInput: document.querySelector("#trimEmptyInput"),
+    asciiArtInput: document.querySelector("#asciiArtInput"),
+
+    // Content tab
+    showHeaderInput: document.querySelector("#showHeaderInput"),
+    headerSpacerInput: document.querySelector("#headerSpacerInput"),
+    headerUserInput: document.querySelector("#headerUserInput"),
+    headerHostInput: document.querySelector("#headerHostInput"),
+    headerAtInput: document.querySelector("#headerAtInput"),
+    headerRuleCharInput: document.querySelector("#headerRuleCharInput"),
+    rowsList: document.querySelector("#rowsList"),
+    addItemRowBtn: document.querySelector("#addItemRowBtn"),
+    addSpacerRowBtn: document.querySelector("#addSpacerRowBtn"),
+    addTextRowBtn: document.querySelector("#addTextRowBtn"),
+    keySuffixInput: document.querySelector("#keySuffixInput"),
+    dotCharInput: document.querySelector("#dotCharInput"),
+    minDotsInput: document.querySelector("#minDotsInput"),
+
+    // Colors tab
+    themesGrid: document.querySelector("#themesGrid"),
+    colorsList: document.querySelector("#colorsList"),
+
+    // Layout tab
+    fontFamilySelect: document.querySelector("#fontFamilySelect"),
+    fontSizeInput: document.querySelector("#fontSizeInput"),
+    fontSizeVal: document.querySelector("#fontSizeVal"),
+    lineHeightInput: document.querySelector("#lineHeightInput"),
+    lineHeightVal: document.querySelector("#lineHeightVal"),
+    rightWidthInput: document.querySelector("#rightWidthInput"),
+    rightWidthVal: document.querySelector("#rightWidthVal"),
+    columnGapInput: document.querySelector("#columnGapInput"),
+    columnGapVal: document.querySelector("#columnGapVal"),
+    verticalAlignSelect: document.querySelector("#verticalAlignSelect"),
+    dividerCharInput: document.querySelector("#dividerCharInput"),
+    showDividerInput: document.querySelector("#showDividerInput"),
+    paddingXInput: document.querySelector("#paddingXInput"),
+    paddingXVal: document.querySelector("#paddingXVal"),
+    paddingYInput: document.querySelector("#paddingYInput"),
+    paddingYVal: document.querySelector("#paddingYVal"),
+    borderRadiusInput: document.querySelector("#borderRadiusInput"),
+    borderRadiusVal: document.querySelector("#borderRadiusVal"),
+    borderWidthInput: document.querySelector("#borderWidthInput"),
+    borderWidthVal: document.querySelector("#borderWidthVal"),
+
+    // Preview
+    previewMount: document.querySelector("#previewMount"),
+    previewDims: document.querySelector("#previewDims"),
+    previewStatus: document.querySelector("#previewStatus"),
+};
+
+let defaultsConfig = null;
+let themes = {};
+let fontFamilies = {};
+let charsetPresets = {};
+let state = null;
+let currentImageFile = null;
+let lastSvgText = "";
+let previewInFlight = false;
+let previewQueued = false;
+let asciiInFlight = false;
+let asciiQueued = false;
+
+const getCsrfToken = () => {
+    const cookieMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (cookieMatch) {
+        return decodeURIComponent(cookieMatch[1]);
     }
+    return document.querySelector('meta[name="csrf-token"]')?.content ?? "";
+};
 
-    function mergeWithDefaults(base, saved) {
-        const merged = clone(base);
-        if (!saved || typeof saved !== "object") {
-            return merged;
-        }
-        for (const key of Object.keys(merged)) {
-            if (key === "colors" && saved.colors && typeof saved.colors === "object") {
-                merged.colors = { ...merged.colors, ...saved.colors };
-            } else if (key === "rows" && Array.isArray(saved.rows)) {
-                merged.rows = clone(saved.rows);
-            } else if (saved[key] !== undefined && typeof saved[key] === typeof merged[key]) {
-                merged[key] = saved[key];
-            }
-        }
+const setStatus = (el, message, isError = false) => {
+    el.textContent = message;
+    el.classList.toggle("is-error", isError);
+};
+
+const mergeWithDefaults = (base, saved) => {
+    const merged = structuredClone(base);
+    if (!saved || typeof saved !== "object") {
         return merged;
     }
-
-    function saveState() {
-        if (!state) return;
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch {
-            // Ignore storage quota errors
+    for (const [key, defaultVal] of Object.entries(merged)) {
+        if (key === "colors" && saved.colors && typeof saved.colors === "object") {
+            merged.colors = { ...defaultVal, ...saved.colors };
+        } else if (key === "rows" && Array.isArray(saved.rows)) {
+            merged.rows = structuredClone(saved.rows);
+        } else if (saved[key] !== undefined && typeof saved[key] === typeof defaultVal) {
+            merged[key] = saved[key];
         }
     }
+    return merged;
+};
 
-    function requestLivePreview() {
-        saveState();
-        if (previewInFlight) {
-            previewQueued = true;
-            return;
+const saveState = () => {
+    if (!state) return;
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+        // Ignore storage quota errors
+    }
+};
+
+const requestLivePreview = () => {
+    saveState();
+    if (previewInFlight) {
+        previewQueued = true;
+        return;
+    }
+    void renderLivePreview();
+};
+
+async function renderLivePreview(statusOverride = null) {
+    if (!state) return;
+    previewInFlight = true;
+    previewQueued = false;
+
+    try {
+        const response = await fetch(svgUrl, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCsrfToken(),
+            },
+            body: JSON.stringify(state),
+        });
+        if (!response.ok) {
+            throw new Error(`Render failed (${response.status})`);
         }
-        renderLivePreview();
+        const svgText = await response.text();
+        lastSvgText = svgText;
+        els.previewMount.innerHTML = svgText;
+
+        const svgEl = els.previewMount.querySelector("svg");
+        if (svgEl) {
+            const w = svgEl.getAttribute("width") ?? "?";
+            const h = svgEl.getAttribute("height") ?? "?";
+            els.previewDims.textContent = `${w} × ${h} px`;
+        }
+        setStatus(els.previewStatus, statusOverride ?? "100% local · auto-saved in browser");
+    } catch (err) {
+        setStatus(els.previewStatus, err?.message ?? "Preview error", true);
+    } finally {
+        previewInFlight = false;
+        if (previewQueued) {
+            previewQueued = false;
+            void renderLivePreview();
+        }
+    }
+}
+
+const requestAsciiConversion = () => {
+    if (!currentImageFile) return;
+    if (asciiInFlight) {
+        asciiQueued = true;
+        return;
+    }
+    void convertCurrentImage();
+};
+
+async function convertCurrentImage() {
+    if (!currentImageFile || !state) return;
+    asciiInFlight = true;
+    asciiQueued = false;
+    const targetFile = currentImageFile;
+
+    const formData = new FormData();
+    formData.append("image", targetFile);
+    formData.append("width", els.asciiWidthInput.value);
+    formData.append("aspect_ratio", els.aspectRatioInput.value);
+    formData.append("charset_preset", els.charsetPresetSelect.value);
+    formData.append("charset", els.customCharsetInput.value);
+    formData.append("brightness", els.brightnessInput.value);
+    formData.append("contrast", els.contrastInput.value);
+    formData.append("invert", String(els.invertInput.checked));
+    formData.append("remove_bg", String(els.removeBgInput.checked));
+    formData.append("bg_method", "auto");
+    formData.append("bg_tolerance", els.bgToleranceInput.value);
+    formData.append("bg_threshold", els.bgThresholdInput.value);
+    formData.append("bg_cutoff_mode", els.bgCutoffModeInput.value);
+    formData.append("trim_empty", String(els.trimEmptyInput.checked));
+
+    setStatus(els.asciiStatus, "Converting image in memory...");
+    try {
+        const response = await fetch(asciiUrl, {
+            method: "POST",
+            headers: { "X-CSRFToken": getCsrfToken() },
+            body: formData,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data?.error ?? `Conversion failed (${response.status})`);
+        }
+        if (currentImageFile !== targetFile) return;
+
+        state.ascii_art = data.ascii;
+        state.show_ascii = true;
+        els.showAsciiInput.checked = true;
+        els.asciiArtInput.value = data.ascii;
+
+        const bgNote =
+            data.bg_removal_used === "none" ? "bg: kept" : `bg: ${data.bg_removal_used}`;
+        setStatus(els.asciiStatus, `ASCII ${data.width}×${data.height} chars (${bgNote})`);
+        requestLivePreview();
+    } catch (err) {
+        if (currentImageFile === targetFile) {
+            setStatus(els.asciiStatus, err?.message ?? "Image conversion failed", true);
+        }
+    } finally {
+        asciiInFlight = false;
+        if (asciiQueued && currentImageFile) {
+            asciiQueued = false;
+            void convertCurrentImage();
+        }
+    }
+}
+
+const setSelectedFile = (file) => {
+    if (!file) return;
+    currentImageFile = file;
+    const sizeKb = Math.max(1, Math.round(file.size / 1024));
+    els.fileMeta.textContent = `${file.name} (${sizeKb} KB)`;
+    els.fileActionsRow.hidden = false;
+    void convertCurrentImage();
+};
+
+const clearSelectedFile = () => {
+    currentImageFile = null;
+    asciiQueued = false;
+    els.imageFileInput.value = "";
+    els.fileMeta.textContent = "Processed in memory only (max 10 MB)";
+    els.fileActionsRow.hidden = true;
+    setStatus(els.asciiStatus, "");
+};
+
+const resetAllToDefaults = () => {
+    if (!defaultsConfig) return;
+    localStorage.removeItem(STORAGE_KEY);
+    clearSelectedFile();
+
+    const asciiDefaults = [
+        [els.asciiWidthInput, els.asciiWidthVal, "44"],
+        [els.aspectRatioInput, els.aspectRatioVal, "0.50"],
+        [els.brightnessInput, els.brightnessVal, "1.00"],
+        [els.contrastInput, els.contrastVal, "1.00"],
+        [els.bgToleranceInput, els.bgToleranceVal, "38"],
+        [els.bgThresholdInput, els.bgThresholdVal, "0"],
+    ];
+    for (const [input, label, value] of asciiDefaults) {
+        input.value = value;
+        label.textContent = value;
     }
 
-    async function renderLivePreview(statusOverride = null) {
-        if (!state) return;
-        previewInFlight = true;
-        previewQueued = false;
+    els.charsetPresetSelect.value = "classic";
+    els.customCharsetInput.value = "";
+    els.invertInput.checked = false;
+    els.removeBgInput.checked = false;
+    els.bgCutoffModeInput.value = "dark";
+    els.trimEmptyInput.checked = true;
+    els.pngScaleSelect.value = "2";
 
-        try {
-            const response = await fetch(urls.svg, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCsrfToken(),
-                },
-                body: JSON.stringify(state),
-            });
-            if (!response.ok) {
-                throw new Error(`Render failed (${response.status})`);
-            }
-            const svgText = await response.text();
-            lastSvgText = svgText;
-            els.previewMount.innerHTML = svgText;
-            const svgEl = els.previewMount.querySelector("svg");
-            if (svgEl) {
-                const w = svgEl.getAttribute("width") || "?";
-                const h = svgEl.getAttribute("height") || "?";
-                els.previewDims.textContent = `${w} × ${h} px`;
-            }
-            setPreviewStatus(statusOverride || "100% local · auto-saved in browser");
-        } catch (err) {
-            setPreviewStatus((err && err.message) || "Preview error", true);
-        } finally {
-            previewInFlight = false;
-            if (previewQueued) {
-                previewQueued = false;
-                renderLivePreview();
-            }
-        }
+    state = structuredClone(defaultsConfig);
+    syncControlsFromState();
+    saveState();
+
+    if (previewInFlight) {
+        previewQueued = true;
+    } else {
+        void renderLivePreview("Reset to initial defaults");
     }
+};
 
-    function requestAsciiConversion() {
-        if (!currentImageFile) return;
-        if (asciiInFlight) {
-            asciiQueued = true;
-            return;
-        }
-        convertCurrentImage();
-    }
+function renderRowsEditor() {
+    const items = state.rows.map((row, index) => {
+        const typeText =
+            row.type === "spacer"
+                ? "Spacer"
+                : row.type === "text"
+                  ? "Text row"
+                  : "Key : Value";
 
-    async function convertCurrentImage() {
-        if (!currentImageFile || !state) return;
-        asciiInFlight = true;
-        asciiQueued = false;
-        const targetFile = currentImageFile;
-
-        const formData = new FormData();
-        formData.append("image", targetFile);
-        formData.append("width", els.asciiWidthInput.value);
-        formData.append("aspect_ratio", els.aspectRatioInput.value);
-        formData.append("charset_preset", els.charsetPresetSelect.value);
-        formData.append("charset", els.customCharsetInput.value);
-        formData.append("brightness", els.brightnessInput.value);
-        formData.append("contrast", els.contrastInput.value);
-        formData.append("invert", String(els.invertInput.checked));
-        formData.append("remove_bg", String(els.removeBgInput.checked));
-        formData.append("bg_method", "auto");
-        formData.append("bg_tolerance", els.bgToleranceInput.value);
-        formData.append("bg_threshold", els.bgThresholdInput.value);
-        formData.append("bg_cutoff_mode", els.bgCutoffModeInput.value);
-        formData.append("trim_empty", String(els.trimEmptyInput.checked));
-
-        setAsciiStatus("Converting image in memory...");
-        try {
-            const response = await fetch(urls.ascii, {
-                method: "POST",
-                headers: {
-                    "X-CSRFToken": getCsrfToken(),
-                },
-                body: formData,
-            });
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data.error || `Conversion failed (${response.status})`);
-            }
-            if (currentImageFile !== targetFile) {
-                return;
-            }
-            state.ascii_art = data.ascii;
-            state.show_ascii = true;
-            els.showAsciiInput.checked = true;
-            els.asciiArtInput.value = data.ascii;
-            const bgNote =
-                data.bg_removal_used === "none"
-                    ? "bg: kept"
-                    : `bg: ${data.bg_removal_used}`;
-            setAsciiStatus(`ASCII ${data.width}×${data.height} chars (${bgNote})`);
+        const moveRow = (delta) => {
+            const target = index + delta;
+            if (target < 0 || target >= state.rows.length) return;
+            [state.rows[index], state.rows[target]] = [state.rows[target], state.rows[index]];
+            renderRowsEditor();
             requestLivePreview();
-        } catch (err) {
-            if (currentImageFile === targetFile) {
-                setAsciiStatus((err && err.message) || "Image conversion failed", true);
-            }
-        } finally {
-            asciiInFlight = false;
-            if (asciiQueued && currentImageFile) {
-                asciiQueued = false;
-                convertCurrentImage();
-            }
+        };
+
+        const upBtn = createEl("button", {
+            type: "button",
+            className: "btn btn-icon",
+            textContent: "↑",
+            title: "Move up",
+            disabled: index === 0,
+        });
+        upBtn.addEventListener("click", () => moveRow(-1));
+
+        const downBtn = createEl("button", {
+            type: "button",
+            className: "btn btn-icon",
+            textContent: "↓",
+            title: "Move down",
+            disabled: index === state.rows.length - 1,
+        });
+        downBtn.addEventListener("click", () => moveRow(1));
+
+        const delBtn = createEl("button", {
+            type: "button",
+            className: "btn btn-icon btn-danger",
+            textContent: "×",
+            title: "Remove row",
+        });
+        delBtn.addEventListener("click", () => {
+            state.rows.splice(index, 1);
+            renderRowsEditor();
+            requestLivePreview();
+        });
+
+        const head = createEl("div", { className: "row-item-head" }, [
+            createEl("span", { className: "row-item-type", textContent: typeText }),
+            createEl("div", { className: "inline-actions" }, [upBtn, downBtn, delBtn]),
+        ]);
+
+        const children = [head];
+        if (row.type === "text") {
+            const textInput = createEl("input", {
+                type: "text",
+                placeholder: "Plain text line",
+                value: row.text ?? "",
+            });
+            textInput.addEventListener("input", () => {
+                row.text = textInput.value;
+                requestLivePreview();
+            });
+            children.push(textInput);
+        } else if (row.type !== "spacer") {
+            const keyInput = createEl("input", {
+                type: "text",
+                placeholder: "Key",
+                value: row.key ?? "",
+            });
+            keyInput.addEventListener("input", () => {
+                row.key = keyInput.value;
+                requestLivePreview();
+            });
+
+            const valInput = createEl("input", {
+                type: "text",
+                placeholder: "Value",
+                value: row.value ?? "",
+            });
+            valInput.addEventListener("input", () => {
+                row.value = valInput.value;
+                requestLivePreview();
+            });
+
+            children.push(
+                createEl("div", { className: "row-item-fields" }, [keyInput, valInput])
+            );
         }
+
+        return createEl("div", { className: "row-item" }, children);
+    });
+
+    els.rowsList.replaceChildren(...items);
+}
+
+function syncThemeButtons() {
+    for (const btn of els.themesGrid.querySelectorAll(".theme-btn")) {
+        btn.classList.toggle("is-active", btn.dataset.themeKey === state.theme);
     }
+}
 
-    function setSelectedFile(file) {
-        if (!file) return;
-        currentImageFile = file;
-        const sizeKb = Math.max(1, Math.round(file.size / 1024));
-        els.fileMeta.textContent = `${file.name} (${sizeKb} KB)`;
-        els.fileActionsRow.hidden = false;
-        convertCurrentImage();
-    }
+function renderThemesGrid() {
+    const buttons = Object.entries(themes).map(([key, palette]) => {
+        const swatches = ["bg", "key", "value"].map((colorKey) =>
+            createEl("span", {
+                className: "theme-swatch",
+                style: { backgroundColor: palette[colorKey] ?? "#000" },
+            })
+        );
 
-    function clearSelectedFile() {
-        currentImageFile = null;
-        asciiQueued = false;
-        els.imageFileInput.value = "";
-        els.fileMeta.textContent = "Processed in memory only (max 10 MB)";
-        els.fileActionsRow.hidden = true;
-        setAsciiStatus("");
-    }
+        const btn = createEl(
+            "button",
+            {
+                type: "button",
+                className: `theme-btn${state.theme === key ? " is-active" : ""}`,
+                dataset: { themeKey: key },
+            },
+            [
+                createEl("span", { textContent: THEME_LABELS[key] ?? key }),
+                createEl("span", { className: "theme-swatches" }, swatches),
+            ]
+        );
 
-    function resetAllToDefaults() {
-        if (!defaultsConfig) return;
-        localStorage.removeItem(STORAGE_KEY);
-        clearSelectedFile();
+        btn.addEventListener("click", () => {
+            state.theme = key;
+            state.colors = { ...palette };
+            syncThemeButtons();
+            renderColorsList();
+            requestLivePreview();
+        });
+        return btn;
+    });
 
-        els.asciiWidthInput.value = "44";
-        els.asciiWidthVal.textContent = "44";
-        els.aspectRatioInput.value = "0.50";
-        els.aspectRatioVal.textContent = "0.50";
-        els.charsetPresetSelect.value = "classic";
-        els.customCharsetInput.value = "";
-        els.brightnessInput.value = "1.00";
-        els.brightnessVal.textContent = "1.00";
-        els.contrastInput.value = "1.00";
-        els.contrastVal.textContent = "1.00";
-        els.invertInput.checked = false;
-        els.removeBgInput.checked = false;
-        els.bgToleranceInput.value = "38";
-        els.bgToleranceVal.textContent = "38";
-        els.bgThresholdInput.value = "0";
-        els.bgThresholdVal.textContent = "0";
-        els.bgCutoffModeInput.value = "dark";
-        els.trimEmptyInput.checked = true;
-        els.pngScaleSelect.value = "2";
+    els.themesGrid.replaceChildren(...buttons);
+}
 
-        state = clone(defaultsConfig);
-        syncControlsFromState();
-        saveState();
-        if (previewInFlight) {
-            previewQueued = true;
-        } else {
-            renderLivePreview("Reset to initial defaults");
-        }
-    }
+function renderColorsList() {
+    const rows = COLOR_LABELS.map(([key, labelText]) => {
+        const current = state.colors[key] ?? "#ffffff";
+        const picker = createEl("input", {
+            type: "color",
+            value: current.length === 7 ? current : "#ffffff",
+        });
+        const hexInput = createEl("input", {
+            type: "text",
+            value: current,
+            maxLength: 9,
+        });
 
-    function renderRowsEditor() {
-        const container = els.rowsList;
-        container.innerHTML = "";
+        picker.addEventListener("input", () => {
+            state.colors[key] = picker.value;
+            hexInput.value = picker.value;
+            requestLivePreview();
+        });
 
-        state.rows.forEach((row, index) => {
-            const wrapper = document.createElement("div");
-            wrapper.className = "row-item";
-
-            const head = document.createElement("div");
-            head.className = "row-item-head";
-
-            const typeLabel = document.createElement("span");
-            typeLabel.className = "row-item-type";
-            typeLabel.textContent =
-                row.type === "spacer"
-                    ? "Spacer"
-                    : row.type === "text"
-                      ? "Text row"
-                      : "Key : Value";
-
-            const controls = document.createElement("div");
-            controls.className = "inline-actions";
-
-            const upBtn = document.createElement("button");
-            upBtn.type = "button";
-            upBtn.className = "btn btn-icon";
-            upBtn.textContent = "↑";
-            upBtn.title = "Move up";
-            upBtn.disabled = index === 0;
-            upBtn.addEventListener("click", () => {
-                if (index === 0) return;
-                const copy = state.rows[index - 1];
-                state.rows[index - 1] = state.rows[index];
-                state.rows[index] = copy;
-                renderRowsEditor();
+        hexInput.addEventListener("input", () => {
+            const val = hexInput.value.trim();
+            if (FULL_HEX_RE.test(val)) {
+                state.colors[key] = val;
+                picker.value = val;
                 requestLivePreview();
-            });
-
-            const downBtn = document.createElement("button");
-            downBtn.type = "button";
-            downBtn.className = "btn btn-icon";
-            downBtn.textContent = "↓";
-            downBtn.title = "Move down";
-            downBtn.disabled = index === state.rows.length - 1;
-            downBtn.addEventListener("click", () => {
-                if (index >= state.rows.length - 1) return;
-                const copy = state.rows[index + 1];
-                state.rows[index + 1] = state.rows[index];
-                state.rows[index] = copy;
-                renderRowsEditor();
+            } else if (HEX_COLOR_RE.test(val)) {
+                state.colors[key] = val;
                 requestLivePreview();
-            });
-
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "btn btn-icon btn-danger";
-            delBtn.textContent = "×";
-            delBtn.title = "Remove row";
-            delBtn.addEventListener("click", () => {
-                state.rows.splice(index, 1);
-                renderRowsEditor();
-                requestLivePreview();
-            });
-
-            controls.append(upBtn, downBtn, delBtn);
-            head.append(typeLabel, controls);
-            wrapper.appendChild(head);
-
-            if (row.type === "text") {
-                const textInput = document.createElement("input");
-                textInput.type = "text";
-                textInput.placeholder = "Plain text line";
-                textInput.value = row.text || "";
-                textInput.addEventListener("input", () => {
-                    row.text = textInput.value;
-                    requestLivePreview();
-                });
-                wrapper.appendChild(textInput);
-            } else if (row.type !== "spacer") {
-                const grid = document.createElement("div");
-                grid.className = "row-item-fields";
-
-                const keyInput = document.createElement("input");
-                keyInput.type = "text";
-                keyInput.placeholder = "Key";
-                keyInput.value = row.key || "";
-                keyInput.addEventListener("input", () => {
-                    row.key = keyInput.value;
-                    requestLivePreview();
-                });
-
-                const valInput = document.createElement("input");
-                valInput.type = "text";
-                valInput.placeholder = "Value";
-                valInput.value = row.value || "";
-                valInput.addEventListener("input", () => {
-                    row.value = valInput.value;
-                    requestLivePreview();
-                });
-
-                grid.append(keyInput, valInput);
-                wrapper.appendChild(grid);
             }
+        });
 
-            container.appendChild(wrapper);
+        return createEl("div", { className: "color-row" }, [
+            createEl("label", { textContent: labelText }),
+            picker,
+            hexInput,
+        ]);
+    });
+
+    els.colorsList.replaceChildren(...rows);
+}
+
+function syncControlsFromState() {
+    els.showAsciiInput.checked = Boolean(state.show_ascii);
+    els.asciiArtInput.value = state.ascii_art ?? "";
+
+    els.showHeaderInput.checked = Boolean(state.show_header);
+    els.headerSpacerInput.checked = Boolean(state.header_spacer);
+    els.headerUserInput.value = state.header_user ?? "";
+    els.headerHostInput.value = state.header_host ?? "";
+    els.headerAtInput.value = state.header_at ?? "";
+    els.headerRuleCharInput.value = state.header_rule_char ?? "";
+
+    els.keySuffixInput.value = state.key_suffix ?? "";
+    els.dotCharInput.value = state.dot_char ?? ".";
+    els.minDotsInput.value = String(state.min_dots ?? 2);
+
+    els.fontFamilySelect.value = state.font_family ?? "system";
+    els.verticalAlignSelect.value = state.vertical_align ?? "center";
+    els.dividerCharInput.value = state.divider_char ?? ".";
+    els.showDividerInput.checked = Boolean(state.show_divider);
+
+    const lh = Number(state.line_height ?? 1.45).toFixed(2);
+    const rangeFields = [
+        [els.fontSizeInput, els.fontSizeVal, String(state.font_size ?? 14)],
+        [els.lineHeightInput, els.lineHeightVal, lh],
+        [els.rightWidthInput, els.rightWidthVal, String(state.right_width ?? 48)],
+        [els.columnGapInput, els.columnGapVal, String(state.column_gap ?? 3)],
+        [els.paddingXInput, els.paddingXVal, String(state.padding_x ?? 28)],
+        [els.paddingYInput, els.paddingYVal, String(state.padding_y ?? 24)],
+        [els.borderRadiusInput, els.borderRadiusVal, String(state.border_radius ?? 16)],
+        [els.borderWidthInput, els.borderWidthVal, String(state.border_width ?? 0)],
+    ];
+    for (const [input, label, value] of rangeFields) {
+        input.value = value;
+        label.textContent = value;
+    }
+
+    renderRowsEditor();
+    renderThemesGrid();
+    renderColorsList();
+}
+
+const bindRange = (inputEl, labelEl, formatter, onValue) => {
+    inputEl.addEventListener("input", () => {
+        labelEl.textContent = formatter(inputEl.value);
+        onValue(inputEl.value);
+    });
+};
+
+const bindStateField = (el, key, { event = "input", transform = (v) => v } = {}) => {
+    const prop = el.type === "checkbox" ? "checked" : "value";
+    el.addEventListener(event, () => {
+        state[key] = transform(el[prop]);
+        requestLivePreview();
+    });
+};
+
+const triggerDownload = (blob, filename) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = createEl("a", { href: objectUrl, download: filename });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
+
+async function downloadCard(endpoint, filename) {
+    if (!state) return;
+    try {
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCsrfToken(),
+            },
+            body: JSON.stringify(state),
+        });
+        if (!response.ok) {
+            throw new Error(`Export failed (${response.status})`);
+        }
+        triggerDownload(await response.blob(), filename);
+    } catch (err) {
+        setStatus(els.previewStatus, err?.message ?? "Export failed", true);
+    }
+}
+
+function bindEvents() {
+    // Tabs
+    for (const btn of els.tabs) {
+        btn.addEventListener("click", () => {
+            const { tab: target } = btn.dataset;
+            for (const tab of els.tabs) {
+                const active = tab === btn;
+                tab.classList.toggle("is-active", active);
+                tab.setAttribute("aria-selected", String(active));
+            }
+            for (const panel of els.panels) {
+                panel.classList.toggle("is-active", panel.dataset.panel === target);
+            }
         });
     }
 
-    function renderThemesGrid() {
-        els.themesGrid.innerHTML = "";
-        Object.entries(themes).forEach(([key, palette]) => {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "theme-btn" + (state.theme === key ? " is-active" : "");
-            btn.dataset.themeKey = key;
+    // Dropzone & file input
+    els.dropzone.addEventListener("click", () => els.imageFileInput.click());
+    els.dropzone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            els.imageFileInput.click();
+        }
+    });
+    els.dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add("is-dragover");
+    });
+    els.dropzone.addEventListener("dragleave", () => {
+        els.dropzone.classList.remove("is-dragover");
+    });
+    els.dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove("is-dragover");
+        const file = e.dataTransfer?.files?.[0];
+        if (file) setSelectedFile(file);
+    });
+    els.imageFileInput.addEventListener("change", () => {
+        const file = els.imageFileInput.files?.[0];
+        if (file) setSelectedFile(file);
+    });
+    els.reconvertBtn.addEventListener("click", () => void convertCurrentImage());
+    els.clearImageBtn.addEventListener("click", clearSelectedFile);
 
-            const nameSpan = document.createElement("span");
-            nameSpan.textContent = THEME_LABELS[key] || key;
+    // ASCII conversion controls
+    bindStateField(els.showAsciiInput, "show_ascii", { event: "change", transform: Boolean });
+    bindStateField(els.asciiArtInput, "ascii_art");
 
-            const swatches = document.createElement("span");
-            swatches.className = "theme-swatches";
-            ["bg", "key", "value"].forEach((colorKey) => {
-                const sw = document.createElement("span");
-                sw.className = "theme-swatch";
-                sw.style.backgroundColor = palette[colorKey] || "#000";
-                swatches.appendChild(sw);
-            });
+    const formatFixed2 = (v) => Number(v).toFixed(2);
+    bindRange(els.asciiWidthInput, els.asciiWidthVal, String, requestAsciiConversion);
+    bindRange(els.aspectRatioInput, els.aspectRatioVal, formatFixed2, requestAsciiConversion);
+    bindRange(els.brightnessInput, els.brightnessVal, formatFixed2, requestAsciiConversion);
+    bindRange(els.contrastInput, els.contrastVal, formatFixed2, requestAsciiConversion);
+    bindRange(els.bgToleranceInput, els.bgToleranceVal, String, requestAsciiConversion);
+    bindRange(els.bgThresholdInput, els.bgThresholdVal, String, requestAsciiConversion);
 
-            btn.append(nameSpan, swatches);
-            btn.addEventListener("click", () => {
-                state.theme = key;
-                state.colors = { ...palette };
-                syncThemeButtons();
-                renderColorsList();
-                requestLivePreview();
-            });
-            els.themesGrid.appendChild(btn);
-        });
+    for (const el of [
+        els.charsetPresetSelect,
+        els.bgCutoffModeInput,
+        els.invertInput,
+        els.removeBgInput,
+        els.trimEmptyInput,
+    ]) {
+        el.addEventListener("change", requestAsciiConversion);
     }
+    els.customCharsetInput.addEventListener("input", requestAsciiConversion);
 
-    function syncThemeButtons() {
-        els.themesGrid.querySelectorAll(".theme-btn").forEach((btn) => {
-            btn.classList.toggle("is-active", btn.dataset.themeKey === state.theme);
-        });
-    }
+    // Content controls
+    bindStateField(els.showHeaderInput, "show_header", { event: "change", transform: Boolean });
+    bindStateField(els.headerSpacerInput, "header_spacer", { event: "change", transform: Boolean });
+    bindStateField(els.headerUserInput, "header_user");
+    bindStateField(els.headerHostInput, "header_host");
+    bindStateField(els.headerAtInput, "header_at");
+    bindStateField(els.headerRuleCharInput, "header_rule_char");
+    bindStateField(els.keySuffixInput, "key_suffix");
+    bindStateField(els.minDotsInput, "min_dots", {
+        transform: (v) => Number(v) || 2,
+    });
+    els.dotCharInput.addEventListener("input", () => {
+        if (els.dotCharInput.value) {
+            state.dot_char = els.dotCharInput.value[0];
+            requestLivePreview();
+        }
+    });
 
-    function renderColorsList() {
-        els.colorsList.innerHTML = "";
-        COLOR_LABELS.forEach(([key, labelText]) => {
-            const row = document.createElement("div");
-            row.className = "color-row";
-
-            const label = document.createElement("label");
-            label.textContent = labelText;
-
-            const current = state.colors[key] || "#ffffff";
-            const picker = document.createElement("input");
-            picker.type = "color";
-            picker.value = current.length === 7 ? current : "#ffffff";
-
-            const hexInput = document.createElement("input");
-            hexInput.type = "text";
-            hexInput.value = current;
-            hexInput.maxLength = 9;
-
-            picker.addEventListener("input", () => {
-                state.colors[key] = picker.value;
-                hexInput.value = picker.value;
-                requestLivePreview();
-            });
-
-            hexInput.addEventListener("input", () => {
-                const val = hexInput.value.trim();
-                if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-                    state.colors[key] = val;
-                    picker.value = val;
-                    requestLivePreview();
-                } else if (/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?$/.test(val)) {
-                    state.colors[key] = val;
-                    requestLivePreview();
-                }
-            });
-
-            row.append(label, picker, hexInput);
-            els.colorsList.appendChild(row);
-        });
-    }
-
-    function syncControlsFromState() {
-        els.showAsciiInput.checked = Boolean(state.show_ascii);
-        els.asciiArtInput.value = state.ascii_art || "";
-
-        els.showHeaderInput.checked = Boolean(state.show_header);
-        els.headerSpacerInput.checked = Boolean(state.header_spacer);
-        els.headerUserInput.value = state.header_user || "";
-        els.headerHostInput.value = state.header_host || "";
-        els.headerAtInput.value = state.header_at || "";
-        els.headerRuleCharInput.value = state.header_rule_char || "";
-
-        els.keySuffixInput.value = state.key_suffix || "";
-        els.dotCharInput.value = state.dot_char || ".";
-        els.minDotsInput.value = String(state.min_dots ?? 2);
-
-        els.fontFamilySelect.value = state.font_family || "system";
-        els.fontSizeInput.value = String(state.font_size ?? 14);
-        els.fontSizeVal.textContent = String(state.font_size ?? 14);
-
-        const lh = Number(state.line_height ?? 1.45);
-        els.lineHeightInput.value = lh.toFixed(2);
-        els.lineHeightVal.textContent = lh.toFixed(2);
-
-        els.rightWidthInput.value = String(state.right_width ?? 48);
-        els.rightWidthVal.textContent = String(state.right_width ?? 48);
-
-        els.columnGapInput.value = String(state.column_gap ?? 3);
-        els.columnGapVal.textContent = String(state.column_gap ?? 3);
-
-        els.verticalAlignSelect.value = state.vertical_align || "center";
-        els.dividerCharInput.value = state.divider_char || ".";
-        els.showDividerInput.checked = Boolean(state.show_divider);
-
-        els.paddingXInput.value = String(state.padding_x ?? 28);
-        els.paddingXVal.textContent = String(state.padding_x ?? 28);
-
-        els.paddingYInput.value = String(state.padding_y ?? 24);
-        els.paddingYVal.textContent = String(state.padding_y ?? 24);
-
-        els.borderRadiusInput.value = String(state.border_radius ?? 16);
-        els.borderRadiusVal.textContent = String(state.border_radius ?? 16);
-
-        els.borderWidthInput.value = String(state.border_width ?? 0);
-        els.borderWidthVal.textContent = String(state.border_width ?? 0);
-
+    const addRow = (row) => {
+        state.rows.push(row);
         renderRowsEditor();
-        renderThemesGrid();
-        renderColorsList();
-    }
+        requestLivePreview();
+    };
+    els.addItemRowBtn.addEventListener("click", () =>
+        addRow({ type: "item", key: "Field", value: "Value" })
+    );
+    els.addSpacerRowBtn.addEventListener("click", () => addRow({ type: "spacer" }));
+    els.addTextRowBtn.addEventListener("click", () =>
+        addRow({ type: "text", text: "Custom note" })
+    );
 
-    function bindRangeWithLabel(inputEl, labelEl, formatter, onValue) {
-        inputEl.addEventListener("input", () => {
-            const val = formatter(inputEl.value);
-            labelEl.textContent = val;
-            onValue(inputEl.value);
-        });
-    }
+    // Layout controls
+    bindStateField(els.fontFamilySelect, "font_family", { event: "change" });
+    bindStateField(els.verticalAlignSelect, "vertical_align", { event: "change" });
+    bindStateField(els.dividerCharInput, "divider_char");
+    bindStateField(els.showDividerInput, "show_divider", {
+        event: "change",
+        transform: Boolean,
+    });
 
-    function bindEvents() {
-        // Tabs
-        els.tabs.forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const target = btn.dataset.tab;
-                els.tabs.forEach((tab) => {
-                    const active = tab === btn;
-                    tab.classList.toggle("is-active", active);
-                    tab.setAttribute("aria-selected", String(active));
-                });
-                els.panels.forEach((panel) => {
-                    panel.classList.toggle("is-active", panel.dataset.panel === target);
-                });
-            });
-        });
+    bindRange(els.fontSizeInput, els.fontSizeVal, String, (v) => {
+        state.font_size = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.lineHeightInput, els.lineHeightVal, formatFixed2, (v) => {
+        state.line_height = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.rightWidthInput, els.rightWidthVal, String, (v) => {
+        state.right_width = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.columnGapInput, els.columnGapVal, String, (v) => {
+        state.column_gap = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.paddingXInput, els.paddingXVal, String, (v) => {
+        state.padding_x = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.paddingYInput, els.paddingYVal, String, (v) => {
+        state.padding_y = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.borderRadiusInput, els.borderRadiusVal, String, (v) => {
+        state.border_radius = Number(v);
+        requestLivePreview();
+    });
+    bindRange(els.borderWidthInput, els.borderWidthVal, String, (v) => {
+        state.border_width = Number(v);
+        requestLivePreview();
+    });
 
-        // Dropzone & file input
-        els.dropzone.addEventListener("click", () => els.imageFileInput.click());
-        els.dropzone.addEventListener("keydown", (e) => {
-            if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                els.imageFileInput.click();
-            }
+    // Top bar actions
+    els.downloadSvgBtn.addEventListener("click", () => {
+        const params = new URLSearchParams({ download: "1" });
+        void downloadCard(`${svgUrl}?${params}`, "profile-card.svg");
+    });
+    els.downloadPngBtn.addEventListener("click", () => {
+        const params = new URLSearchParams({
+            download: "1",
+            scale: els.pngScaleSelect.value || "2",
         });
-        els.dropzone.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            els.dropzone.classList.add("is-dragover");
-        });
-        els.dropzone.addEventListener("dragleave", () => {
-            els.dropzone.classList.remove("is-dragover");
-        });
-        els.dropzone.addEventListener("drop", (e) => {
-            e.preventDefault();
-            els.dropzone.classList.remove("is-dragover");
-            const file = e.dataTransfer && e.dataTransfer.files[0];
-            if (file) setSelectedFile(file);
-        });
-        els.imageFileInput.addEventListener("change", () => {
-            const file = els.imageFileInput.files && els.imageFileInput.files[0];
-            if (file) setSelectedFile(file);
-        });
-        els.reconvertBtn.addEventListener("click", () => convertCurrentImage());
-        els.clearImageBtn.addEventListener("click", () => clearSelectedFile());
+        void downloadCard(`${pngUrl}?${params}`, "profile-card.png");
+    });
 
-        // ASCII conversion controls
-        els.showAsciiInput.addEventListener("change", () => {
-            state.show_ascii = els.showAsciiInput.checked;
-            requestLivePreview();
-        });
-        els.asciiArtInput.addEventListener("input", () => {
-            state.ascii_art = els.asciiArtInput.value;
-            requestLivePreview();
-        });
+    els.copySvgBtn.addEventListener("click", async () => {
+        if (!lastSvgText) return;
+        try {
+            await navigator.clipboard.writeText(lastSvgText);
+            const prev = els.copySvgBtn.textContent;
+            els.copySvgBtn.textContent = "Copied";
+            setTimeout(() => {
+                els.copySvgBtn.textContent = prev;
+            }, 1400);
+        } catch {
+            setStatus(els.previewStatus, "Clipboard copy blocked by browser", true);
+        }
+    });
 
-        bindRangeWithLabel(els.asciiWidthInput, els.asciiWidthVal, String, () =>
-            requestAsciiConversion()
-        );
-        bindRangeWithLabel(
-            els.aspectRatioInput,
-            els.aspectRatioVal,
-            (v) => Number(v).toFixed(2),
-            () => requestAsciiConversion()
-        );
-        bindRangeWithLabel(
-            els.brightnessInput,
-            els.brightnessVal,
-            (v) => Number(v).toFixed(2),
-            () => requestAsciiConversion()
-        );
-        bindRangeWithLabel(
-            els.contrastInput,
-            els.contrastVal,
-            (v) => Number(v).toFixed(2),
-            () => requestAsciiConversion()
-        );
-        bindRangeWithLabel(els.bgToleranceInput, els.bgToleranceVal, String, () =>
-            requestAsciiConversion()
-        );
-        bindRangeWithLabel(els.bgThresholdInput, els.bgThresholdVal, String, () =>
-            requestAsciiConversion()
-        );
-
-        [
-            els.charsetPresetSelect,
-            els.bgCutoffModeInput,
-            els.invertInput,
-            els.removeBgInput,
-            els.trimEmptyInput,
-        ].forEach((el) => {
-            el.addEventListener("change", () => requestAsciiConversion());
-        });
-        els.customCharsetInput.addEventListener("input", () =>
-            requestAsciiConversion()
-        );
-
-        // Content controls
-        els.showHeaderInput.addEventListener("change", () => {
-            state.show_header = els.showHeaderInput.checked;
-            requestLivePreview();
-        });
-        els.headerSpacerInput.addEventListener("change", () => {
-            state.header_spacer = els.headerSpacerInput.checked;
-            requestLivePreview();
-        });
-        els.headerUserInput.addEventListener("input", () => {
-            state.header_user = els.headerUserInput.value;
-            requestLivePreview();
-        });
-        els.headerHostInput.addEventListener("input", () => {
-            state.header_host = els.headerHostInput.value;
-            requestLivePreview();
-        });
-        els.headerAtInput.addEventListener("input", () => {
-            state.header_at = els.headerAtInput.value;
-            requestLivePreview();
-        });
-        els.headerRuleCharInput.addEventListener("input", () => {
-            state.header_rule_char = els.headerRuleCharInput.value;
-            requestLivePreview();
-        });
-
-        els.addItemRowBtn.addEventListener("click", () => {
-            state.rows.push({ type: "item", key: "Field", value: "Value" });
-            renderRowsEditor();
-            requestLivePreview();
-        });
-        els.addSpacerRowBtn.addEventListener("click", () => {
-            state.rows.push({ type: "spacer" });
-            renderRowsEditor();
-            requestLivePreview();
-        });
-        els.addTextRowBtn.addEventListener("click", () => {
-            state.rows.push({ type: "text", text: "Custom note" });
-            renderRowsEditor();
-            requestLivePreview();
-        });
-
-        els.keySuffixInput.addEventListener("input", () => {
-            state.key_suffix = els.keySuffixInput.value;
-            requestLivePreview();
-        });
-        els.dotCharInput.addEventListener("input", () => {
-            if (els.dotCharInput.value) {
-                state.dot_char = els.dotCharInput.value[0];
-                requestLivePreview();
-            }
-        });
-        els.minDotsInput.addEventListener("input", () => {
-            state.min_dots = Number(els.minDotsInput.value) || 2;
-            requestLivePreview();
-        });
-
-        // Layout controls
-        els.fontFamilySelect.addEventListener("change", () => {
-            state.font_family = els.fontFamilySelect.value;
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.fontSizeInput, els.fontSizeVal, String, (v) => {
-            state.font_size = Number(v);
-            requestLivePreview();
-        });
-        bindRangeWithLabel(
-            els.lineHeightInput,
-            els.lineHeightVal,
-            (v) => Number(v).toFixed(2),
-            (v) => {
-                state.line_height = Number(v);
-                requestLivePreview();
-            }
-        );
-        bindRangeWithLabel(els.rightWidthInput, els.rightWidthVal, String, (v) => {
-            state.right_width = Number(v);
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.columnGapInput, els.columnGapVal, String, (v) => {
-            state.column_gap = Number(v);
-            requestLivePreview();
-        });
-        els.verticalAlignSelect.addEventListener("change", () => {
-            state.vertical_align = els.verticalAlignSelect.value;
-            requestLivePreview();
-        });
-        els.dividerCharInput.addEventListener("input", () => {
-            state.divider_char = els.dividerCharInput.value;
-            requestLivePreview();
-        });
-        els.showDividerInput.addEventListener("change", () => {
-            state.show_divider = els.showDividerInput.checked;
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.paddingXInput, els.paddingXVal, String, (v) => {
-            state.padding_x = Number(v);
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.paddingYInput, els.paddingYVal, String, (v) => {
-            state.padding_y = Number(v);
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.borderRadiusInput, els.borderRadiusVal, String, (v) => {
-            state.border_radius = Number(v);
-            requestLivePreview();
-        });
-        bindRangeWithLabel(els.borderWidthInput, els.borderWidthVal, String, (v) => {
-            state.border_width = Number(v);
-            requestLivePreview();
-        });
-
-        // Top actions
-        els.downloadSvgBtn.addEventListener("click", () =>
-            downloadCard(`${urls.svg}?download=1`, "profile-card.svg")
-        );
-        els.downloadPngBtn.addEventListener("click", () => {
-            const scale = els.pngScaleSelect.value || "2";
-            downloadCard(`${urls.png}?download=1&scale=${encodeURIComponent(scale)}`, "profile-card.png");
-        });
-
-        els.copySvgBtn.addEventListener("click", async () => {
-            if (!lastSvgText) return;
-            try {
-                await navigator.clipboard.writeText(lastSvgText);
-                const prev = els.copySvgBtn.textContent;
-                els.copySvgBtn.textContent = "Copied";
-                setTimeout(() => {
-                    els.copySvgBtn.textContent = prev;
-                }, 1400);
-            } catch {
-                setPreviewStatus("Clipboard copy blocked by browser", true);
-            }
-        });
-
-        els.exportJsonBtn.addEventListener("click", () => {
-            if (!state) return;
-            const blob = new Blob([JSON.stringify(state, null, 2)], {
-                type: "application/json",
-            });
-            triggerDownload(blob, "profile-card-config.json");
-        });
-
-        els.importJsonBtn.addEventListener("click", () =>
-            els.importJsonInput.click()
-        );
-        els.importJsonInput.addEventListener("change", async () => {
-            const file = els.importJsonInput.files && els.importJsonInput.files[0];
-            if (!file) return;
-            try {
-                const text = await file.text();
-                const parsed = JSON.parse(text);
-                state = mergeWithDefaults(defaultsConfig, parsed);
-                syncControlsFromState();
-                requestLivePreview();
-                setPreviewStatus("Config imported locally");
-            } catch {
-                setPreviewStatus("Invalid JSON config file", true);
-            } finally {
-                els.importJsonInput.value = "";
-            }
-        });
-
-        els.resetBtn.addEventListener("click", resetAllToDefaults);
-    }
-
-    function triggerDownload(blob, filename) {
-        const objectUrl = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = objectUrl;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    }
-
-    async function downloadCard(endpoint, filename) {
+    els.exportJsonBtn.addEventListener("click", () => {
         if (!state) return;
+        const blob = new Blob([JSON.stringify(state, null, 2)], {
+            type: "application/json",
+        });
+        triggerDownload(blob, "profile-card-config.json");
+    });
+
+    els.importJsonBtn.addEventListener("click", () => els.importJsonInput.click());
+    els.importJsonInput.addEventListener("change", async () => {
+        const file = els.importJsonInput.files?.[0];
+        if (!file) return;
         try {
-            const response = await fetch(endpoint, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRFToken": getCsrfToken(),
-                },
-                body: JSON.stringify(state),
-            });
-            if (!response.ok) {
-                throw new Error(`Export failed (${response.status})`);
-            }
-            const blob = await response.blob();
-            triggerDownload(blob, filename);
-        } catch (err) {
-            setPreviewStatus(err.message || "Export failed", true);
-        }
-    }
-
-    async function init() {
-        try {
-            const [defaultsResp, presetsResp] = await Promise.all([
-                fetch(urls.defaults),
-                fetch(urls.presets),
-            ]);
-            if (!defaultsResp.ok || !presetsResp.ok) {
-                throw new Error("Failed to load editor configuration.");
-            }
-            const defaultsData = await defaultsResp.json();
-            const presetsData = await presetsResp.json();
-
-            defaultsConfig = defaultsData.config;
-            themes = defaultsData.themes || {};
-            fontFamilies = defaultsData.font_families || {};
-            charsetPresets = presetsData.presets || {};
-            aiBgAvailable = Boolean(presetsData.ai_bg_available);
-
-            els.bgMethodBadge.textContent = aiBgAvailable ? "ai + smart" : "smart local";
-
-            els.charsetPresetSelect.innerHTML = "";
-            Object.keys(charsetPresets).forEach((key) => {
-                const opt = document.createElement("option");
-                opt.value = key;
-                opt.textContent = key;
-                els.charsetPresetSelect.appendChild(opt);
-            });
-
-            els.fontFamilySelect.innerHTML = "";
-            Object.keys(fontFamilies).forEach((key) => {
-                const opt = document.createElement("option");
-                opt.value = key;
-                opt.textContent = FONT_LABELS[key] || key;
-                els.fontFamilySelect.appendChild(opt);
-            });
-
-            let saved = null;
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw) saved = JSON.parse(raw);
-            } catch {
-                saved = null;
-            }
-
-            state = mergeWithDefaults(defaultsConfig, saved);
-            bindEvents();
+            const parsed = JSON.parse(await file.text());
+            state = mergeWithDefaults(defaultsConfig, parsed);
             syncControlsFromState();
-            renderLivePreview();
-        } catch (err) {
-            els.previewMount.innerHTML = `<p class="canvas-note">${
-                err.message || "Initialization failed"
-            }</p>`;
+            requestLivePreview();
+            setStatus(els.previewStatus, "Config imported locally");
+        } catch {
+            setStatus(els.previewStatus, "Invalid JSON config file", true);
+        } finally {
+            els.importJsonInput.value = "";
         }
-    }
+    });
 
-    init();
-})();
+    els.resetBtn.addEventListener("click", resetAllToDefaults);
+}
+
+async function init() {
+    try {
+        const [defaultsResp, presetsResp] = await Promise.all([
+            fetch(defaultsUrl),
+            fetch(presetsUrl),
+        ]);
+        if (!defaultsResp.ok || !presetsResp.ok) {
+            throw new Error("Failed to load editor configuration.");
+        }
+
+        const [defaultsData, presetsData] = await Promise.all([
+            defaultsResp.json(),
+            presetsResp.json(),
+        ]);
+
+        defaultsConfig = defaultsData.config;
+        themes = defaultsData.themes ?? {};
+        fontFamilies = defaultsData.font_families ?? {};
+        charsetPresets = presetsData.presets ?? {};
+
+        els.bgMethodBadge.textContent = presetsData.ai_bg_available
+            ? "ai + smart"
+            : "smart local";
+
+        els.charsetPresetSelect.replaceChildren(
+            ...Object.keys(charsetPresets).map((key) =>
+                createEl("option", { value: key, textContent: key })
+            )
+        );
+
+        els.fontFamilySelect.replaceChildren(
+            ...Object.keys(fontFamilies).map((key) =>
+                createEl("option", { value: key, textContent: FONT_LABELS[key] ?? key })
+            )
+        );
+
+        let saved = null;
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) saved = JSON.parse(raw);
+        } catch {
+            saved = null;
+        }
+
+        state = mergeWithDefaults(defaultsConfig, saved);
+        bindEvents();
+        syncControlsFromState();
+        await renderLivePreview();
+    } catch (err) {
+        els.previewMount.replaceChildren(
+            createEl("p", {
+                className: "canvas-note",
+                textContent: err?.message ?? "Initialization failed",
+            })
+        );
+    }
+}
+
+void init();

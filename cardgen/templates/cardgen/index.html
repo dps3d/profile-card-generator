@@ -7,7 +7,7 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>Profile Card Generator</title>
     <link rel="stylesheet" href="{% static 'cardgen/css/styles.css' %}">
-    <script src="{% static 'cardgen/js/editor.js' %}" defer></script>
+    <script type="module" src="{% static 'cardgen/js/editor.js' %}"></script>
 </head>
 <body
     data-defaults-url="{% url 'cardgen:api_card_defaults' %}"
