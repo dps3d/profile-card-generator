@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+import json
+
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
 from .services import (
     CHARSET_PRESETS,
+    DEFAULT_CARD_CONFIG,
+    FONT_FAMILIES,
+    THEMES,
     AsciiOptions,
+    CardConfig,
     image_bytes_to_ascii,
     is_ai_bg_removal_available,
+    render_png,
+    render_svg,
 )
 
 
@@ -34,6 +42,18 @@ def _parse_float(raw: str | None, default: float, field: str) -> float:
         return float(raw)
     except ValueError as exc:
         raise ValueError(f"Invalid number for '{field}'.") from exc
+
+
+def _parse_json_dict(request: HttpRequest) -> dict[str, object]:
+    if not request.body:
+        return {}
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid JSON payload.") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("JSON payload must be an object.")
+    return payload
 
 
 def index(request: HttpRequest) -> HttpResponse:
@@ -88,3 +108,53 @@ def api_ascii(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": str(exc)}, status=400)
 
     return JsonResponse(result, status=200)
+
+
+@require_GET
+def api_card_defaults(request: HttpRequest) -> JsonResponse:
+    """Return default card configuration, built-in themes, and allowed font stacks."""
+    return JsonResponse(
+        {
+            "config": DEFAULT_CARD_CONFIG,
+            "themes": THEMES,
+            "font_families": FONT_FAMILIES,
+        }
+    )
+
+
+@require_POST
+def api_render_svg(request: HttpRequest) -> HttpResponse:
+    """Render a profile card configuration into an SVG response."""
+    try:
+        payload = _parse_json_dict(request)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    config = CardConfig.from_dict(payload)
+    svg = render_svg(config)
+    response = HttpResponse(svg, content_type="image/svg+xml; charset=utf-8")
+    if request.GET.get("download") == "1":
+        response["Content-Disposition"] = 'attachment; filename="profile-card.svg"'
+    return response
+
+
+@require_POST
+def api_render_png(request: HttpRequest) -> HttpResponse:
+    """Render a profile card configuration into a PNG response."""
+    try:
+        payload = _parse_json_dict(request)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    config = CardConfig.from_dict(payload)
+    raw_scale = request.GET.get("scale", payload.get("scale", 2))
+    try:
+        scale = int(raw_scale)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        scale = 2
+
+    png_bytes = render_png(config, scale=scale)
+    response = HttpResponse(png_bytes, content_type="image/png")
+    if request.GET.get("download") == "1":
+        response["Content-Disposition"] = 'attachment; filename="profile-card.png"'
+    return response

@@ -1,13 +1,26 @@
 from __future__ import annotations
 
 import io
+import json
+import xml.etree.ElementTree as ET
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
 from django.urls import reverse
 from PIL import Image, ImageDraw
 
-from .services import CHARSET_PRESETS, AsciiOptions, image_bytes_to_ascii
+from .services import (
+    CHARSET_PRESETS,
+    DEFAULT_CARD_CONFIG,
+    FONT_FAMILIES,
+    THEMES,
+    AsciiOptions,
+    CardConfig,
+    compute_layout,
+    image_bytes_to_ascii,
+    render_png,
+    render_svg,
+)
 
 
 def _make_png_bytes(
@@ -172,3 +185,142 @@ class AsciiApiTests(SimpleTestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("error", response.json())
+
+
+class CardRendererTests(SimpleTestCase):
+    def test_compute_layout_aligns_dots_and_centers_vertically(self) -> None:
+        cfg = CardConfig.from_dict(
+            {
+                "ascii_art": "\n".join(["@@@", "@@@", "@@@", "@@@", "@@@", "@@@", "@@@", "@@@"]),
+                "show_header": False,
+                "right_width": 30,
+                "vertical_align": "center",
+                "rows": [
+                    {"type": "item", "key": "OS", "value": "Linux"},
+                    {"type": "item", "key": "Stack.Backend", "value": "Django"},
+                ],
+            }
+        )
+        layout = compute_layout(cfg)
+        self.assertEqual(layout.total_rows, 8)
+        self.assertEqual(layout.left_offset, 0)
+        self.assertEqual(layout.right_offset, 3)
+        self.assertTrue(layout.show_divider)
+
+        row_lengths = [sum(len(span.text) for span in row) for row in layout.right_rows]
+        self.assertEqual(row_lengths[0], 30)
+        self.assertEqual(row_lengths[1], 30)
+
+    def test_compute_layout_omits_ascii_and_divider_when_disabled(self) -> None:
+        cfg = CardConfig.from_dict({"show_ascii": False, "show_divider": False})
+        layout = compute_layout(cfg)
+        self.assertEqual(layout.ascii_lines, [])
+        self.assertFalse(layout.show_divider)
+        self.assertIsNone(layout.divider_col)
+        self.assertEqual(layout.right_col, 0)
+
+    def test_render_svg_valid_xml_escaping_and_color_fallback(self) -> None:
+        cfg = CardConfig.from_dict(
+            {
+                "header_user": "dev<user>&\"",
+                "border_radius": 20,
+                "border_width": 2,
+                "colors": {
+                    "bg": "#112233",
+                    "border": "javascript:alert(1)",
+                },
+                "rows": [
+                    {"type": "item", "key": "A&B", "value": "<tag>"},
+                ],
+            }
+        )
+        self.assertEqual(cfg.colors["bg"], "#112233")
+        self.assertEqual(cfg.colors["border"], THEMES["github_dark"]["border"])
+
+        svg = render_svg(cfg)
+        root = ET.fromstring(svg)
+        self.assertTrue(root.tag.endswith("svg"))
+        self.assertIn("#112233", svg)
+        self.assertIn("&lt;tag&gt;", svg)
+        self.assertNotIn("javascript:alert(1)", svg)
+
+    def test_render_png_valid_image_and_scale(self) -> None:
+        cfg = CardConfig.from_dict(DEFAULT_CARD_CONFIG)
+        png_1x = render_png(cfg, scale=1)
+        png_2x = render_png(cfg, scale=2)
+
+        with Image.open(io.BytesIO(png_1x)) as im1:
+            self.assertEqual(im1.format, "PNG")
+            w1, h1 = im1.size
+
+        with Image.open(io.BytesIO(png_2x)) as im2:
+            self.assertEqual(im2.format, "PNG")
+            w2, h2 = im2.size
+
+        self.assertGreater(w2, w1)
+        self.assertGreater(h2, h1)
+
+
+class CardApiTests(SimpleTestCase):
+    def test_defaults_endpoint(self) -> None:
+        response = self.client.get(reverse("cardgen:api_card_defaults"))
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["themes"], THEMES)
+        self.assertEqual(payload["font_families"], FONT_FAMILIES)
+        self.assertIn("rows", payload["config"])
+
+    def test_render_svg_endpoint_and_download_header(self) -> None:
+        url = reverse("cardgen:api_render_svg")
+        resp = self.client.post(
+            url,
+            data=json.dumps({"header_user": "tester"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp["Content-Type"].startswith("image/svg+xml"))
+        self.assertNotIn("Content-Disposition", resp)
+        ET.fromstring(resp.content.decode("utf-8"))
+
+        resp_dl = self.client.post(
+            f"{url}?download=1",
+            data=json.dumps({"header_user": "tester"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_dl.status_code, 200)
+        self.assertEqual(
+            resp_dl["Content-Disposition"],
+            'attachment; filename="profile-card.svg"',
+        )
+
+    def test_render_png_endpoint_and_download_header(self) -> None:
+        url = reverse("cardgen:api_render_png")
+        resp = self.client.post(
+            url,
+            data=json.dumps({"header_user": "tester"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "image/png")
+        self.assertTrue(resp.content.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        resp_dl = self.client.post(
+            f"{url}?download=1&scale=2",
+            data=json.dumps({"header_user": "tester"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp_dl.status_code, 200)
+        self.assertEqual(
+            resp_dl["Content-Disposition"],
+            'attachment; filename="profile-card.png"',
+        )
+
+    def test_render_endpoints_reject_invalid_json(self) -> None:
+        for route_name in ("cardgen:api_render_svg", "cardgen:api_render_png"):
+            resp = self.client.post(
+                reverse(route_name),
+                data="{not-json",
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn("error", resp.json())
