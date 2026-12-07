@@ -67,6 +67,12 @@ No terminal experience needed — the startup scripts automatically create `.ven
   ./run.sh
   ```
 
+> [!IMPORTANT]
+> **Windows SmartScreen notice:** When downloaded from GitHub as a ZIP, Windows may block `.bat` files with *"Windows protected your PC"*. To allow [`run.bat`](run.bat):
+> - Click **More info → Run anyway**,
+> - Right-click `run.bat` → **Properties** → check **Unblock** → **OK** *(needed only once)*, **or**
+> - Right-click `run.bat` → **Run as administrator**.
+
 > Set `PORT=8080` to change the port, or `NO_BROWSER=1` to skip auto-opening the browser.
 
 <details>
