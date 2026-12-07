@@ -230,7 +230,7 @@ DEFAULT_CARD_CONFIG: dict[str, Any] = {
     "column_gap": 3,
     "font_family": "system",
     "font_size": 14,
-    "line_height": 1.45,
+    "line_height": 1.25,
     "padding_x": 28,
     "padding_y": 24,
     "border_radius": 16,
@@ -341,7 +341,7 @@ class CardConfig:
     column_gap: int = 3
     font_family: str = "system"
     font_size: int = 14
-    line_height: float = 1.45
+    line_height: float = 1.25
     padding_x: int = 28
     padding_y: int = 24
     border_radius: int = 16
@@ -406,7 +406,7 @@ class CardConfig:
             column_gap=_clamp_int(data.get("column_gap"), 3, 1, 10),
             font_family=font_family,
             font_size=_clamp_int(data.get("font_size"), 14, 10, 24),
-            line_height=_clamp_float(data.get("line_height"), 1.45, 1.1, 2.2),
+            line_height=_clamp_float(data.get("line_height"), 1.25, 1.1, 2.2),
             padding_x=_clamp_int(data.get("padding_x"), 28, 8, 80),
             padding_y=_clamp_int(data.get("padding_y"), 24, 8, 80),
             border_radius=_clamp_int(data.get("border_radius"), 16, 0, 40),

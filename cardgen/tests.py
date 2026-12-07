@@ -173,9 +173,20 @@ class AsciiApiTests(SimpleTestCase):
         )
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        for key in ("ascii", "lines", "width", "height", "bg_removal_used", "ai_bg_available"):
+        for key in (
+            "ascii",
+            "lines",
+            "width",
+            "height",
+            "source_width",
+            "source_height",
+            "bg_removal_used",
+            "ai_bg_available",
+        ):
             self.assertIn(key, payload)
         self.assertGreater(payload["height"], 0)
+        self.assertEqual(payload["source_width"], 80)
+        self.assertEqual(payload["source_height"], 80)
 
     def test_ascii_endpoint_missing_image(self) -> None:
         response = self.client.post(reverse("cardgen:api_ascii"), {})

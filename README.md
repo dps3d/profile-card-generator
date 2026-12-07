@@ -92,7 +92,7 @@ The editor automatically detects `rembg` and displays `ai + smart` in the Backgr
 ## Getting Started (Step by Step)
 
 1. **Upload & convert your photo (`ASCII` tab):**
-   - Drop an image into the upload box (or click **browse**).
+   - Drop an image into the upload box (or click **browse**). **Tip:** square (**1:1**) images fit the card best without cropping or distortion.
    - Toggle **Remove background** and adjust **BG tolerance** or **BG threshold** to isolate your silhouette.
    - Tune **Width**, **Aspect ratio**, **Brightness**, **Contrast**, and **Charset preset** until the portrait looks sharp.
 2. **Edit profile details (`Content` tab):**

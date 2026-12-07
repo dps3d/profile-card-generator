@@ -92,8 +92,8 @@ def api_ascii(request: HttpRequest) -> JsonResponse:
         )
 
         options = AsciiOptions(
-            width=_parse_int(data.get("width"), 44, "width"),
-            aspect_ratio=_parse_float(data.get("aspect_ratio"), 0.5, "aspect_ratio"),
+            width=_parse_int(data.get("width"), 48, "width"),
+            aspect_ratio=_parse_float(data.get("aspect_ratio"), 0.48, "aspect_ratio"),
             charset=charset,
             brightness=_parse_float(data.get("brightness"), 1.0, "brightness"),
             contrast=_parse_float(data.get("contrast"), 1.0, "contrast"),

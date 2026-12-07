@@ -66,10 +66,12 @@
                             <p class="dropzone-main">Drop image here or <u>browse</u></p>
                             <p id="fileMeta" class="dropzone-sub">Processed in memory only (max 10 MB)</p>
                         </div>
+                        <p class="hint-text">Best results: upload a square (1:1) image — it fits the card without cropping or distortion.</p>
                         <div id="fileActionsRow" class="inline-actions" hidden>
                             <button type="button" id="reconvertBtn" class="btn btn-sm">Re-convert</button>
                             <button type="button" id="clearImageBtn" class="btn btn-sm">Clear image</button>
                         </div>
+                        <p id="aspectWarning" class="hint-text is-warning" hidden></p>
                         <p id="asciiStatus" class="hint-text" aria-live="polite"></p>
                     </div>
 
@@ -112,16 +114,16 @@
                         <div class="field">
                             <div class="field-label">
                                 <label for="asciiWidthInput">Width (chars)</label>
-                                <span id="asciiWidthVal" class="mono-val">44</span>
+                                <span id="asciiWidthVal" class="mono-val">48</span>
                             </div>
-                            <input type="range" id="asciiWidthInput" min="16" max="90" step="1" value="44">
+                            <input type="range" id="asciiWidthInput" min="16" max="90" step="1" value="48">
                         </div>
                         <div class="field">
                             <div class="field-label">
                                 <label for="aspectRatioInput">Aspect ratio</label>
-                                <span id="aspectRatioVal" class="mono-val">0.50</span>
+                                <span id="aspectRatioVal" class="mono-val">0.48</span>
                             </div>
-                            <input type="range" id="aspectRatioInput" min="0.30" max="0.85" step="0.01" value="0.50">
+                            <input type="range" id="aspectRatioInput" min="0.30" max="0.85" step="0.01" value="0.48">
                         </div>
                         <div class="field-grid-2">
                             <div class="field">
@@ -263,9 +265,9 @@
                         <div class="field">
                             <div class="field-label">
                                 <label for="lineHeightInput">Line height</label>
-                                <span id="lineHeightVal" class="mono-val">1.45</span>
+                                <span id="lineHeightVal" class="mono-val">1.25</span>
                             </div>
-                            <input type="range" id="lineHeightInput" min="1.10" max="2.00" step="0.05" value="1.45">
+                            <input type="range" id="lineHeightInput" min="1.10" max="2.00" step="0.05" value="1.25">
                         </div>
                     </div>
 

@@ -76,6 +76,7 @@ const els = {
     fileActionsRow: document.querySelector("#fileActionsRow"),
     reconvertBtn: document.querySelector("#reconvertBtn"),
     clearImageBtn: document.querySelector("#clearImageBtn"),
+    aspectWarning: document.querySelector("#aspectWarning"),
     asciiStatus: document.querySelector("#asciiStatus"),
     bgMethodBadge: document.querySelector("#bgMethodBadge"),
     removeBgInput: document.querySelector("#removeBgInput"),
@@ -296,6 +297,17 @@ async function convertCurrentImage() {
         const bgNote =
             data.bg_removal_used === "none" ? "bg: kept" : `bg: ${data.bg_removal_used}`;
         setStatus(els.asciiStatus, `ASCII ${data.width}×${data.height} chars (${bgNote})`);
+
+        const srcW = Number(data.source_width || 0);
+        const srcH = Number(data.source_height || 0);
+        if (srcW > 0 && srcH > 0 && Math.abs(srcW / srcH - 1) > 0.15) {
+            els.aspectWarning.textContent = `Non-square image (${srcW}×${srcH}) — square (1:1) images fit best.`;
+            els.aspectWarning.hidden = false;
+        } else {
+            els.aspectWarning.textContent = "";
+            els.aspectWarning.hidden = true;
+        }
+
         requestLivePreview();
     } catch (err) {
         if (currentImageFile === targetFile) {
@@ -325,6 +337,8 @@ const clearSelectedFile = () => {
     els.imageFileInput.value = "";
     els.fileMeta.textContent = "Processed in memory only (max 10 MB)";
     els.fileActionsRow.hidden = true;
+    els.aspectWarning.textContent = "";
+    els.aspectWarning.hidden = true;
     setStatus(els.asciiStatus, "");
 };
 
@@ -334,8 +348,8 @@ const resetAllToDefaults = () => {
     clearSelectedFile();
 
     const asciiDefaults = [
-        [els.asciiWidthInput, els.asciiWidthVal, "44"],
-        [els.aspectRatioInput, els.aspectRatioVal, "0.50"],
+        [els.asciiWidthInput, els.asciiWidthVal, "48"],
+        [els.aspectRatioInput, els.aspectRatioVal, "0.48"],
         [els.brightnessInput, els.brightnessVal, "1.00"],
         [els.contrastInput, els.contrastVal, "1.00"],
         [els.bgToleranceInput, els.bgToleranceVal, "38"],
@@ -563,7 +577,7 @@ function syncControlsFromState() {
     els.dividerCharInput.value = state.divider_char ?? ".";
     els.showDividerInput.checked = Boolean(state.show_divider);
 
-    const lh = Number(state.line_height ?? 1.45).toFixed(2);
+    const lh = Number(state.line_height ?? 1.25).toFixed(2);
     const rangeFields = [
         [els.fontSizeInput, els.fontSizeVal, String(state.font_size ?? 14)],
         [els.lineHeightInput, els.lineHeightVal, lh],

@@ -264,6 +264,10 @@ body {
     color: var(--text-secondary);
 }
 
+.hint-text.is-warning {
+    color: #d29922;
+}
+
 .hint-text.is-error {
     color: var(--danger);
 }

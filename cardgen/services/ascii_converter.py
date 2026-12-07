@@ -32,8 +32,8 @@ def _clamp_float(value: float, low: float, high: float) -> float:
 class AsciiOptions:
     """Configuration options for converting an image into ASCII art."""
 
-    width: int = 44
-    aspect_ratio: float = 0.5
+    width: int = 48
+    aspect_ratio: float = 0.48
     charset: str = CHARSET_PRESETS["classic"]
     brightness: float = 1.0
     contrast: float = 1.0
@@ -189,6 +189,7 @@ def image_bytes_to_ascii(
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError("Invalid or unsupported image file.") from exc
 
+    source_w, source_h = img.size
     bg_removal_used = "none"
     if opts.remove_bg:
         img, bg_removal_used = remove_background(
@@ -245,6 +246,8 @@ def image_bytes_to_ascii(
         "lines": lines,
         "width": max_width,
         "height": len(lines),
+        "source_width": source_w,
+        "source_height": source_h,
         "bg_removal_used": bg_removal_used,
         "ai_bg_available": is_ai_bg_removal_available(),
     }
